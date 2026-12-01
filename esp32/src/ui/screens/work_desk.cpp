@@ -2,7 +2,9 @@
 #include "work_desk.h"
 #include "work_desk_theme.h"
 #include <Arduino.h>
+#include <algorithm>
 #include <esp_random.h>
+#include <time.h>
 #include "../../../boards/board_config.h"
 #include "../../net/ws_client.h"
 #include "../../state/agent_state.h"
@@ -56,6 +58,68 @@ lv_obj_t* portsNote;
 constexpr const char* resourceNames[] = {"CPU", "Memory", "System drive"};
 constexpr uint32_t resourceColors[] = {Sky, Violet, Teal};
 constexpr const char* portNumbers[] = {"3000", "5173", "8000", "8080"};
+
+struct DailyWord { const char* word; const char* meaning; const char* pronunciation; };
+// Stress follows Diksiyonaryo.ph and the cited native-speaker pronunciation guides.
+constexpr DailyWord dailyWords[] = {
+    {"Salamat", "Thank you", "sah-LAH-maht"},
+    {"Umaga", "Morning", "oo-MAH-gah"},
+    {"Liwanag", "Light or brightness", "lee-WAH-nahg"},
+    {"Araw", "Sun or day", "AH-rahw"},
+    {"Buwan", "Moon or month", "boo-WAHN"},
+    {"Bituin", "Star", "bee-too-EEN"},
+    {"Ulap", "Cloud", "OO-lahp"},
+    {"Tahanan", "Home", "tah-HAH-nahn"},
+    {"Saya", "Joy or happiness", "sah-YAH"},
+    {"Mabuhay", "Long live! / Welcome!", "mah-BOO-high"},
+    {"Kaibigan", "Friend", "kah-ee-BEE-gahn"},
+    {"Liwayway", "Dawn or daybreak", "lee-why-WHY"},
+};
+constexpr DailyWord englishWords[] = {
+    {"Perspicacious", "Quick to understand", "per-spih-KAY-shus"},
+    {"Equanimity", "Calm under pressure", "ee-kwuh-NIM-ih-tee"},
+    {"Ephemeral", "Lasting a short time", "ih-FEM-er-ul"},
+    {"Inchoate", "Only partly formed", "in-KOH-it"},
+    {"Assiduous", "Showing steady effort", "uh-SIJ-oo-us"},
+    {"Laconic", "Using very few words", "luh-KON-ik"},
+    {"Sagacious", "Showing wise judgment", "suh-GAY-shus"},
+    {"Prosaic", "Ordinary or unimaginative", "proh-ZAY-ik"},
+    {"Mellifluous", "Smooth and pleasant to hear", "muh-LIF-loo-us"},
+    {"Trenchant", "Sharp and effective", "TREN-chunt"},
+    {"Recondite", "Known to few people", "REK-un-dyte"},
+    {"Sanguine", "Optimistic", "SANG-gwin"},
+};
+struct Greeting { const char* text; const char* language; };
+constexpr Greeting greetings[] = {
+    {"Kumusta", "Filipino"}, {"Hola", "Spanish"}, {"Bonjour", "French"},
+    {"Ciao", "Italian"}, {"Aloha", "Hawaiian"}, {"Hallo", "German"},
+    {"Namaste", "Hindi"}, {"Merhaba", "Turkish"}, {"Jambo", "Swahili"},
+    {"Shalom", "Hebrew"}, {"Hej", "Swedish"}, {"Kia ora", "Maori"}, {"Salam", "Arabic"},
+};
+constexpr int wordCount = sizeof(dailyWords) / sizeof(dailyWords[0]);
+static_assert(wordCount == sizeof(englishWords) / sizeof(englishWords[0]));
+constexpr int greetingCount = sizeof(greetings) / sizeof(greetings[0]);
+constexpr long firstWordDay = 20788; // 2026-12-01 in local calendar days since Unix epoch.
+lv_obj_t* homeGreeting;
+lv_obj_t* homeGreetingLanguage;
+lv_obj_t* homeCity;
+lv_obj_t* homeConditions;
+lv_obj_t* homePrecipitation;
+lv_obj_t* homeForecast;
+lv_obj_t* homeTemperature;
+lv_obj_t* homeWordCaption;
+lv_obj_t* homeWord;
+lv_obj_t* homeMeaning;
+lv_obj_t* homePronunciation;
+lv_obj_t* petCanvas;
+lv_obj_t* petNote;
+uint32_t petAt;
+bool petHappy;
+constexpr int petWidth = 48;
+constexpr int petHeight = 40;
+constexpr uint32_t petBackground = 0x172237;
+// 48 RGB565 pixels per row gives a 96-byte stride, aligned for this display.
+alignas(32) uint16_t petPixels[petWidth * petHeight];
 
 struct Channel {
     int pin;
@@ -122,6 +186,40 @@ const char* weatherCondition(int code) {
     if ((code >= 71 && code <= 77) || code == 85 || code == 86) return "Snow";
     if (code >= 95) return "Thunderstorms";
     return code >= 51 && code <= 82 ? "Rain or drizzle" : "Conditions unavailable";
+}
+
+bool hasForecast(const WorkstationTelemetry& data) {
+    return data.sampledAt && data.city[0] && data.weatherAge >= 0 && data.weatherAge <= 60 && data.conditions >= 0;
+}
+
+void drawPet(bool happy) {
+    constexpr const char* cat[] = {
+        ".F......F.", ".FP....PF.", ".FFFFF.FF.", "FFFFFFFFFF",
+        "FFEFFFFEFF", "FPFFFFFFFF", "FFFFPFFFPF", ".FFFFFFFF.",
+        "..FFFFFF..",
+    };
+    const uint16_t background = lv_color_to_u16(lv_color_hex(petBackground));
+    const uint16_t fur = lv_color_to_u16(lv_color_hex(Amber));
+    const uint16_t blush = lv_color_to_u16(lv_color_hex(happy ? 0xff83a5 : Rose));
+    const uint16_t eye = lv_color_to_u16(lv_color_hex(happy ? Violet : petBackground));
+    std::fill_n(petPixels, petWidth * petHeight, background);
+    for (int y = 0; y < 9; ++y) {
+        for (int x = 0; x < 10; ++x) {
+            const char pixel = cat[y][x];
+            if (pixel == '.') continue;
+            const uint16_t color = pixel == 'F' ? fur : pixel == 'P' ? blush : eye;
+            for (int dy = 0; dy < 4; ++dy) std::fill_n(petPixels + (y * 4 + dy + 2) * petWidth + x * 4 + 4, 4, color);
+        }
+    }
+    lv_obj_invalidate(petCanvas);
+}
+
+void petTapped(lv_event_t*) {
+    petAt = millis();
+    petHappy = true;
+    drawPet(true);
+    lv_label_set_text_static(petNote, "Purr...");
+    lv_obj_fade_in(petNote, 130, 0);
 }
 
 lv_obj_t* panel(lv_obj_t* root, int width, int height, int y) {
@@ -234,8 +332,122 @@ int readWheel() {
     return delta;
 }
 
+lv_obj_t* createHome() {
+    auto* root = lv_obj_create(nullptr);
+    homeGreeting = chrome(root, "Kumusta, Vince", Rose, Home);
+    lv_obj_align(homeGreeting, LV_ALIGN_TOP_MID, 0, 34);
+    homeGreetingLanguage = centered(root, 62, 130);
+    lv_obj_set_style_text_font(homeGreetingLanguage, &lv_font_montserrat_10, 0);
+    setTextColor(homeGreetingLanguage, Rose);
+
+    auto* forecast = panel(root, 222, 65, 78);
+    homeCity = lv_label_create(forecast);
+    lv_obj_set_width(homeCity, 120);
+    lv_label_set_long_mode(homeCity, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_font(homeCity, &lv_font_montserrat_12, 0);
+    setTextColor(homeCity, Sky);
+    lv_obj_align(homeCity, LV_ALIGN_TOP_LEFT, 14, 6);
+    homeConditions = lv_label_create(forecast);
+    lv_obj_set_width(homeConditions, 126);
+    lv_label_set_long_mode(homeConditions, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_font(homeConditions, &lv_font_montserrat_12, 0);
+    lv_obj_align(homeConditions, LV_ALIGN_TOP_LEFT, 14, 24);
+    homePrecipitation = lv_label_create(forecast);
+    lv_obj_set_style_text_font(homePrecipitation, &lv_font_montserrat_12, 0);
+    setTextColor(homePrecipitation, Muted);
+    lv_obj_align(homePrecipitation, LV_ALIGN_TOP_LEFT, 14, 43);
+    homeForecast = lv_label_create(forecast);
+    lv_obj_set_style_text_font(homeForecast, &lv_font_montserrat_12, 0);
+    lv_obj_align(homeForecast, LV_ALIGN_TOP_RIGHT, -12, 43);
+    homeTemperature = lv_label_create(forecast);
+    lv_obj_set_style_text_font(homeTemperature, &lv_font_montserrat_24, 0);
+    setTextColor(homeTemperature, Sky);
+    lv_obj_align(homeTemperature, LV_ALIGN_TOP_RIGHT, -12, 5);
+
+    auto* wordCard = panel(root, 226, 103, 149);
+    auto* caption = centered(wordCard, 9, 204);
+    homeWordCaption = caption;
+    lv_obj_set_style_text_font(caption, &lv_font_montserrat_10, 0);
+    setTextColor(caption, Violet);
+    homeWord = centered(wordCard, 25, 204);
+    lv_obj_set_style_text_font(homeWord, &lv_font_montserrat_24, 0);
+    homeMeaning = centered(wordCard, 61, 204);
+    homePronunciation = centered(wordCard, 80, 204);
+    lv_obj_set_style_text_font(homePronunciation, &lv_font_montserrat_12, 0);
+    setTextColor(homePronunciation, Violet);
+
+    auto* pet = panel(root, 166, 44, 262);
+    lv_obj_set_style_bg_color(pet, lv_color_hex(petBackground), 0);
+    lv_obj_set_style_bg_grad_dir(pet, LV_GRAD_DIR_NONE, 0);
+    lv_obj_set_clickable(pet, true);
+    lv_obj_add_event_cb(pet, petTapped, LV_EVENT_SHORT_CLICKED, nullptr);
+    petCanvas = lv_canvas_create(pet);
+    lv_canvas_set_buffer(petCanvas, petPixels, petWidth, petHeight, LV_COLOR_FORMAT_RGB565);
+    lv_obj_set_clickable(petCanvas, false);
+    lv_obj_align(petCanvas, LV_ALIGN_LEFT_MID, 12, 0);
+    drawPet(false);
+    auto* petName = lv_label_create(pet);
+    lv_label_set_text_static(petName, "Byte");
+    lv_obj_align(petName, LV_ALIGN_TOP_LEFT, 69, 5);
+    petNote = lv_label_create(pet);
+    lv_label_set_text_static(petNote, "Tap to pet");
+    lv_obj_set_style_text_font(petNote, &lv_font_montserrat_12, 0);
+    setTextColor(petNote, Rose);
+    lv_obj_align(petNote, LV_ALIGN_TOP_LEFT, 69, 24);
+    return root;
+}
+
+void updateHome(bool connected) {
+    const auto data = recentTelemetry(connected);
+    const bool forecastReady = hasForecast(data);
+    char temperature[22] = "--";
+    char forecast[32] = "";
+    char precipitation[22] = "";
+    const char* conditions = "No forecast yet";
+    if (forecastReady) {
+        snprintf(temperature, sizeof(temperature), "%d\xc2\xb0" "F", data.temperature);
+        snprintf(forecast, sizeof(forecast), "H %d\xc2\xb0   L %d\xc2\xb0", data.high, data.low);
+        snprintf(precipitation, sizeof(precipitation), "Precip %d%%", data.rain);
+        conditions = data.conditions == 0 && data.daylight == 1 ? "Sunny" : weatherCondition(data.conditions);
+    }
+    setLabel(homeCity, data.city[0] ? data.city : "Weather");
+    setLabel(homeForecast, forecast);
+    setLabel(homeTemperature, temperature);
+    setLabel(homeConditions, conditions);
+    setLabel(homePrecipitation, precipitation);
+
+    // The paired PC supplies its local UTC offset. The board's NTP clock keeps
+    // the word rotating during a connection outage once it has synced.
+    constexpr time_t earliestKnownDate = 1704067200;
+    const time_t clock = time(nullptr);
+    const int offset = constrain(data.localUtcOffsetMinutes, -720, 840);
+    const time_t seconds = data.sampledAt >= earliestKnownDate ? static_cast<time_t>(data.sampledAt) : clock;
+    static long rotationDay = 0;
+    if (seconds >= earliestKnownDate) {
+        rotationDay = (seconds + offset * 60) / 86400 - firstWordDay;
+    }
+    const int rotation = ((rotationDay % (2 * wordCount)) + 2 * wordCount) % (2 * wordCount);
+    const bool filipino = rotation % 2 == 0;
+    const auto& word = filipino ? dailyWords[rotation / 2] : englishWords[rotation / 2];
+    const auto& greeting = greetings[(rotationDay % greetingCount + greetingCount) % greetingCount];
+    char greetingText[34];
+    snprintf(greetingText, sizeof(greetingText), "%s, Vince", greeting.text);
+    setLabel(homeGreeting, greetingText);
+    setLabel(homeGreetingLanguage, greeting.language);
+    setLabel(homeWordCaption, filipino ? "FILIPINO WORD OF THE DAY" : "ENGLISH WORD OF THE DAY");
+    setLabel(homeWord, word.word);
+    setLabel(homeMeaning, word.meaning);
+    setLabel(homePronunciation, word.pronunciation);
+
+    if (petHappy && millis() - petAt >= 1100) {
+        petHappy = false;
+        drawPet(false);
+        lv_label_set_text_static(petNote, "Tap to pet");
+    }
+}
+
 lv_obj_t* createSessions() {
-    auto* root = screen("Agent sessions", Teal, 0);
+    auto* root = screen("Agent sessions", Teal, Sessions);
     // Each tick follows the same clockwise order as the rotary selector.
     for (int i = 0; i < 10; ++i) {
         auto* tick = lv_arc_create(root);
@@ -377,7 +589,7 @@ void updateSessions(bool connected) {
 }
 
 lv_obj_t* createTimer() {
-    auto* root = screen("Focus timer", Violet, 4);
+    auto* root = screen("Focus timer", Violet, Timer);
     timerArc = lv_arc_create(root);
     lv_obj_remove_style_all(timerArc);
     lv_obj_set_clickable(timerArc, false);
@@ -402,7 +614,7 @@ lv_obj_t* createTimer() {
 }
 
 lv_obj_t* createResources() {
-    auto* root = screen("PC resources", Sky, 1);
+    auto* root = screen("PC resources", Sky, Resources);
     for (int i = 0; i < 3; ++i) {
         auto* box = panel(root, 218, 54, 83 + 62 * i);
         resourceLabels[i] = lv_label_create(box);
@@ -444,7 +656,7 @@ void updateResources(bool connected) {
 }
 
 lv_obj_t* createWeather() {
-    auto* root = screen("Weather", Amber, 2);
+    auto* root = screen("Weather", Amber, Weather);
     weatherCity = centered(root, 77, 198);
     setTextColor(weatherCity, Amber);
     auto* box = panel(root, 222, 149, 104);
@@ -461,7 +673,7 @@ lv_obj_t* createWeather() {
 
 void updateWeather(bool connected) {
     const auto data = recentTelemetry(connected);
-    const bool valid = data.sampledAt && data.city[0] && data.weatherAge >= 0 && data.weatherAge <= 60 && data.conditions >= 0;
+    const bool valid = hasForecast(data);
     setLabel(weatherCity, data.city[0] ? data.city : "Local forecast");
     char temp[27] = "--";
     char range[44] = "";
@@ -479,7 +691,7 @@ void updateWeather(bool connected) {
 }
 
 lv_obj_t* createPorts() {
-    auto* root = screen("Dev ports", Teal, 3);
+    auto* root = screen("Dev ports", Teal, Ports);
     auto* box = panel(root, 222, 170, 88);
     for (int i = 0; i < 4; ++i) {
         auto* port = lv_label_create(box);

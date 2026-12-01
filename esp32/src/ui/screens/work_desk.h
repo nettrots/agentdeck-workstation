@@ -3,6 +3,8 @@
 #include <lvgl.h>
 
 namespace WorkDesk {
+lv_obj_t* createHome();
+void updateHome(bool connected);
 lv_obj_t* createSessions();
 lv_obj_t* createTimer();
 lv_obj_t* createResources();

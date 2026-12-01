@@ -12,13 +12,14 @@ AgentDeck Workstation shows live local Orca sessions, including Codex and Cursor
 
 The installer defaults to AgentDeck port `9120`. If your companion uses a different port, pass `-CompanionPort` to the installer and `-BridgePort` to the pairing helper with that port number.
 
-To enable weather, pass `-WeatherCity 'New York City' -WeatherLatitude 40.71 -WeatherLongitude -74.01` to the installer, substituting your city and coordinates. Restart Workstation after a location change. Forecasts use [Open-Meteo](https://open-meteo.com/en/docs).
+To enable weather, pass `-WeatherCity 'New York City' -WeatherLatitude 40.71 -WeatherLongitude -74.01` to the installer, substituting your city and coordinates. Restart Workstation after a location change. Forecasts use [Open-Meteo](https://open-meteo.com/en/docs). When it is unavailable, U.S. locations use the remaining hours in the [National Weather Service forecast](https://www.weather.gov/documentation/services-web-api).
 
 ## Use the knob after the firmware update
 
+- The knob greets Vince in a different language each day. The home forecast shows current conditions, precipitation chance, and the high and low. The daily word alternates between Filipino (Tagalog) and advanced English. Uppercase syllables mark stress in the pronunciation guide. Tap Byte the pixel cat for a brief reaction. [Diksiyonaryo.ph](https://diksiyonaryo.ph/word/salamat) · [Tagalog pronunciation](https://www.tagaloglang.com/basic/tagalog-pronunciation/) · [Cambridge English Dictionary](https://dictionary.cambridge.org/dictionary/english/ephemeral)
 - On **Agent sessions**, turn the wheel or tap the card to browse projects. Each colored tick around the dial is a session, with the thicker tick marking your selection. Amber means attention, blue means working, and green means ready or finished.
 - Press and hold a card marked **Hold to open** to focus its Orca terminal, or **Hold for worktree** to open the worktree containing a native Orca chat. The Windows companion must be running. The dashboard can stay closed.
-- Swipe sideways to switch between Agent sessions, PC resources, Weather, Dev ports, Focus timer, and Settings. The highlighted marker at the bottom shows your place. The wheel switches pages when you are off Agent sessions.
+- Swipe sideways to switch between Home, Agent sessions, PC resources, Weather, Dev ports, Focus timer, and Settings. The highlighted marker at the bottom shows your place. The wheel switches pages when you are off Agent sessions.
 - **PC resources** shows Windows CPU, memory, and system-drive usage with remaining disk space. **Local dev ports** checks whether local TCP ports `3000`, `5173`, `8000`, and `8080` accept a connection.
 - **Weather** shows current conditions, temperature in Fahrenheit, today's high and low, and today's peak precipitation chance. It refreshes every 15 minutes when the service is reachable.
 - On the focus timer, tap **5 / 25 min** to choose a preset. Use **Start**, **Pause**, and **Reset** to control the timer. The ring tracks the time remaining.

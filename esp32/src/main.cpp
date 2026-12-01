@@ -84,6 +84,7 @@ static lv_obj_t* scrAquarium = nullptr;
 static lv_obj_t* scrSettings = nullptr;
 #if defined(BOARD_JC3636K518)
 static lv_obj_t* scrSessions = nullptr;
+static lv_obj_t* scrHome = nullptr;
 static lv_obj_t* scrTimer = nullptr;
 static lv_obj_t* scrResources = nullptr;
 static lv_obj_t* scrWeather = nullptr;
@@ -96,6 +97,7 @@ static enum {
     VIEW_SETTINGS,
 #if defined(BOARD_JC3636K518)
     VIEW_SESSIONS,
+    VIEW_HOME,
     VIEW_TIMER,
     VIEW_RESOURCES,
     VIEW_WEATHER,
@@ -824,8 +826,8 @@ static void settingsGesture(lv_event_t* e) {
 
 #if defined(BOARD_JC3636K518)
 static void navigateDesk(int delta) {
-    const decltype(currentView) views[] = {VIEW_SESSIONS, VIEW_RESOURCES, VIEW_WEATHER, VIEW_PORTS, VIEW_TIMER, VIEW_SETTINGS};
-    lv_obj_t* const screens[] = {scrSessions, scrResources, scrWeather, scrPorts, scrTimer, scrSettings};
+    const decltype(currentView) views[] = {VIEW_HOME, VIEW_SESSIONS, VIEW_RESOURCES, VIEW_WEATHER, VIEW_PORTS, VIEW_TIMER, VIEW_SETTINGS};
+    lv_obj_t* const screens[] = {scrHome, scrSessions, scrResources, scrWeather, scrPorts, scrTimer, scrSettings};
     constexpr int count = sizeof(views) / sizeof(views[0]);
     int index = 0;
     for (int i = 0; i < count; ++i) if (currentView == views[i]) index = i;
@@ -852,6 +854,7 @@ static void uiTask(void* param) {
 
     // Create screens
 #if defined(BOARD_JC3636K518)
+    scrHome = WorkDesk::createHome();
     scrSessions = WorkDesk::createSessions();
     scrTimer = WorkDesk::createTimer();
     scrResources = WorkDesk::createResources();
@@ -859,13 +862,14 @@ static void uiTask(void* param) {
     scrPorts = WorkDesk::createPorts();
     scrSettings = Screens::settingsCreate();
     WorkDesk::initWheel();
-    lv_obj_t* const screens[] = {scrSessions, scrResources, scrWeather, scrPorts, scrTimer, scrSettings};
+    lv_obj_t* const screens[] = {scrHome, scrSessions, scrResources, scrWeather, scrPorts, scrTimer, scrSettings};
     for (auto* screen : screens) {
         lv_obj_add_event_cb(screen, deskGesture, LV_EVENT_GESTURE, nullptr);
     }
     WorkDesk::updateSessions(false);
-    currentView = VIEW_SESSIONS;
-    lv_screen_load(scrSessions);
+    WorkDesk::updateHome(false);
+    currentView = VIEW_HOME;
+    lv_screen_load(scrHome);
 #else
     scrSplash = Screens::splashCreate();
     lv_screen_load(scrSplash);
@@ -1128,6 +1132,9 @@ static void uiTask(void* param) {
             case VIEW_SPLASH:
                 break;
 #if defined(BOARD_JC3636K518)
+            case VIEW_HOME:
+                WorkDesk::updateHome(connected);
+                break;
             case VIEW_SESSIONS:
                 WorkDesk::updateSessions(connected);
                 break;

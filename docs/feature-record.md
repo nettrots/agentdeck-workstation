@@ -10,7 +10,7 @@
 | Press and hold to open in Orca | Relay verified | A simulated knob press opened a live Cursor terminal and returned success. The same gesture opens the worktree for native chats. The physical long press has not been exercised. |
 | AgentDeck Wi-Fi link | Verified | The new firmware booted and registered directly with the Windows companion after the update. The knob reported five live roster entries, two working. |
 | Rotary navigation and horizontal swipes | Installed | Turn the wheel or tap the session card to browse. Swipe to change pages. Physical controls on this firmware update have not been retested. |
-| Agent sessions view | Installed as home | One large card shows project, agent, and color-coded status, with attention and working counts. Sessions are ordered by urgency. |
+| Agent sessions view | Installed | One large card shows project, agent, and color-coded status, with attention and working counts. Sessions are ordered by urgency. |
 | Round session ring | Included in firmware | Static, color-coded ticks show each session. The brighter, thicker tick follows the selection. The session card uses the same accent. |
 | PC resources | Included in firmware | CPU, memory, system-drive usage and free capacity are sampled on the local Windows PC. |
 | Weather | Configured for New York City on this PC | Current temperature and conditions, today's high and low, and precipitation chance in a round-screen layout. The handoff installer accepts a location. |
@@ -19,5 +19,6 @@
 | Round Wi-Fi and display settings | Installed | Centered Wi-Fi and bridge details, brightness, and reset and reboot buttons. Checked fit against the 360 × 360 circular area and verified the knob reconnected after the flash. |
 | Windows handoff kit | Ready | Includes setup files, onboarding instructions, pairing helper, and board-specific firmware. |
 | Six-screen visual refresh | Included in firmware | Larger Montserrat headings, a shared gradient background and page markers, color-coded live gauges, a countdown ring, and grouped settings. Animations run on page entry or metric updates. |
+| Vince’s home screen | Included in firmware | Boots to a multilingual daily greeting, conditions and precipitation chance, alternating Filipino and advanced English vocabulary, and an interactive pixel cat. |
 
 The hook fixtures exercised the installed handlers and data path. A fresh session in each work agent is the live check for that agent’s hook loading. The dashboard and hook installer here target Windows-native Claude Code and Copilot CLI sessions. The browseable activity list is scoped to the current dashboard run.

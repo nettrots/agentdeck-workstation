@@ -472,10 +472,13 @@ static void handleSessionsList(JsonObject& obj) {
             continue;
         }
         WorkstationTelemetry sample{};
-        if (sscanf(row["activity"] | "", "%d,%d,%d,%d,%d,%lu,%d,%d,%d,%d,%d,%d",
+        sample.daylight = -1;
+        // The UTC offset and daylight flag are optional for older companions.
+        if (sscanf(row["activity"] | "", "%d,%d,%d,%d,%d,%lu,%d,%d,%d,%d,%d,%d,%d,%d",
                    &sample.cpu, &sample.memory, &sample.disk, &sample.freeGiB, &sample.ports,
                    &sample.sampledAt, &sample.temperature, &sample.conditions, &sample.high,
-                   &sample.low, &sample.rain, &sample.weatherAge) == 12 &&
+                   &sample.low, &sample.rain, &sample.weatherAge, &sample.localUtcOffsetMinutes,
+                   &sample.daylight) >= 12 &&
             sample.sampledAt != g_workstationTelemetry.sampledAt) {
             const char* city = row["projectName"] | "";
             if (strcmp(city, "PC telemetry")) copyTextU8(sample.city, sizeof(sample.city), city);

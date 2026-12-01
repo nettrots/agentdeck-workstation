@@ -10,6 +10,7 @@ inline constexpr uint32_t Teal = 0x78dec7;
 inline constexpr uint32_t Sky = 0x8fd6ff;
 inline constexpr uint32_t Amber = 0xffcb8d;
 inline constexpr uint32_t Rose = 0xffb6be;
+enum Page { Home, Sessions, Resources, Weather, Ports, Timer, Settings, PageCount };
 
 inline void panel(lv_obj_t* obj, uint32_t border = 0x354765) {
     lv_obj_set_style_radius(obj, 18, 0);
@@ -53,9 +54,9 @@ inline lv_obj_t* chrome(lv_obj_t* root, const char* title, uint32_t accent, int 
     lv_obj_set_style_text_font(heading, &lv_font_montserrat_24, 0);
     lv_obj_align(heading, LV_ALIGN_TOP_MID, 0, 41);
 
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < PageCount; ++i) {
         auto* marker = shape(root, i == page ? 16 : 5, 4, i == page ? accent : 0x5d6e88);
-        lv_obj_align(marker, LV_ALIGN_TOP_MID, (2 * i - 5) * 9, 317);
+        lv_obj_align(marker, LV_ALIGN_TOP_MID, (2 * i + 1 - PageCount) * 9, 317);
         if (i == page) {
             lv_obj_add_event_cb(root, [](lv_event_t* event) {
                 lv_obj_fade_in(static_cast<lv_obj_t*>(lv_event_get_user_data(event)), 160, 0);

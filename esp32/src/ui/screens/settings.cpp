@@ -52,7 +52,7 @@ lv_obj_t* settingsCreate() {
     constexpr int sliderWidth = 158;
     constexpr int resetWidth = 128;
     constexpr int rebootWidth = 96;
-    WorkDeskTheme::chrome(screen, "Settings", WorkDeskTheme::Rose, 5);
+    WorkDeskTheme::chrome(screen, "Settings", WorkDeskTheme::Rose, WorkDeskTheme::Settings);
     auto* networkPanel = lv_obj_create(screen);
     lv_obj_remove_style_all(networkPanel);
     lv_obj_set_clickable(networkPanel, false);
