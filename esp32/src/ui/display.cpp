@@ -430,7 +430,10 @@ static bool touch_read_axs15231b(uint16_t* x, uint16_t* y) {
 #include <Arduino_GFX_Library.h>
 #include <Wire.h>
 
-static const uint8_t st77916_jc3636w518_init[] = {
+#if defined(BOARD_JC3636K518)
+#include "panel_jc3636k518_init.h"
+#else
+static const uint8_t st77916_init[] = {
     BEGIN_WRITE,
     // Command set preamble (150 variant)
     WRITE_C8_D8, 0xF0, 0x28,
@@ -598,6 +601,7 @@ static const uint8_t st77916_jc3636w518_init[] = {
     WRITE_COMMAND_8, 0x2C,     // RAMWR
     END_WRITE,
 };
+#endif
 
 static Arduino_DataBus* gfx_bus = nullptr;
 static Arduino_GFX* gfx = nullptr;
@@ -610,7 +614,12 @@ static bool touch_read_cst816s(uint16_t* x, uint16_t* y) {
     if (Wire.requestFrom((uint8_t)BOARD_TOUCH_ADDR, (uint8_t)6) < 6) return false;
     uint8_t buf[6];
     for (int i = 0; i < 6; i++) buf[i] = Wire.read();
+#if defined(BOARD_JC3636K518)
+    // The byte at register 0x01 is the gesture; 0x02 counts active touches.
+    if ((buf[1] & 0x0F) == 0) return false;
+#else
     if (buf[0] == 0) return false;
+#endif
     *x = ((buf[2] & 0x0F) << 8) | buf[3];
     *y = ((buf[4] & 0x0F) << 8) | buf[5];
     return true;
@@ -1217,7 +1226,7 @@ void displayInit() {
     gfx = new Arduino_ST77916(
         gfx_bus, BOARD_PIN_RST, 0 /* rotation */, true /* IPS */,
         360, 360, 0, 0, 0, 0,
-        st77916_jc3636w518_init, sizeof(st77916_jc3636w518_init));
+        st77916_init, sizeof(st77916_init));
 
     if (!gfx_bus || !gfx) {
         Serial.println("[Display] OOM allocating ST77916 driver — aborting init");

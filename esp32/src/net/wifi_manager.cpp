@@ -77,11 +77,12 @@ using CredIdStore = WifiCredId::Store<PrefsCredIdBackend>;
 }  // namespace
 
 #if defined(BOARD_IPS10) || defined(BOARD_T_DISPLAY_PRO) || \
-    defined(BOARD_NM_EPD_420) || defined(BOARD_LILYGO_EPD47)
+    defined(BOARD_NM_EPD_420) || defined(BOARD_LILYGO_EPD47) || defined(BOARD_JC3636K518)
 #define AGENTDECK_PERSISTED_WIFI 1
 #endif
 
-#if defined(BOARD_IPS10) || defined(BOARD_NM_EPD_420) || defined(BOARD_LILYGO_EPD47)
+#if defined(BOARD_IPS10) || defined(BOARD_NM_EPD_420) || defined(BOARD_LILYGO_EPD47) || \
+    defined(BOARD_JC3636K518)
 #define AGENTDECK_USB_PROVISIONED_WIFI_BOOT 1
 #endif
 

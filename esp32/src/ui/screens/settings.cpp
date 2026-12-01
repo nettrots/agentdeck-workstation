@@ -5,6 +5,7 @@
 #include "../display.h"
 #include "config.h"
 #include <cstdio>
+#include <cstring>
 #include <Arduino.h>
 
 static lv_obj_t* screen = nullptr;
@@ -43,12 +44,25 @@ lv_obj_t* settingsCreate() {
 #else
     lv_obj_clear_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
 #endif
+#if defined(BOARD_JC3636K518)
+    // Place controls within the circle rather than the framebuffer corners.
+    constexpr int sliderRowWidth = 208;
+    constexpr int sliderWidth = 158;
+    constexpr int resetWidth = 176;
+    constexpr int rebootWidth = 154;
+    lv_obj_set_style_pad_all(screen, 0, 0);
+#else
+    const int sliderRowWidth = g_screenW - 40;
+    const int sliderWidth = g_screenW - 100;
+    const int resetWidth = g_screenW - 40;
+    const int rebootWidth = g_screenW - 40;
     lv_obj_set_flex_flow(screen, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_top(screen, 16, 0);
     lv_obj_set_style_pad_bottom(screen, 12, 0);
     lv_obj_set_style_pad_left(screen, 20, 0);
     lv_obj_set_style_pad_right(screen, 20, 0);
     lv_obj_set_style_pad_row(screen, 10, 0);
+#endif
 
     // Title
     lv_obj_t* title = lv_label_create(screen);
@@ -75,14 +89,14 @@ lv_obj_t* settingsCreate() {
 
     // Slider row
     lv_obj_t* sliderRow = lv_obj_create(screen);
-    lv_obj_set_size(sliderRow, g_screenW - 40, 30);
+    lv_obj_set_size(sliderRow, sliderRowWidth, 30);
     lv_obj_set_style_bg_opa(sliderRow, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(sliderRow, 0, 0);
     lv_obj_set_style_pad_all(sliderRow, 0, 0);
     lv_obj_clear_flag(sliderRow, LV_OBJ_FLAG_SCROLLABLE);
 
     slider = lv_slider_create(sliderRow);
-    lv_obj_set_width(slider, g_screenW - 100);
+    lv_obj_set_width(slider, sliderWidth);
     lv_obj_align(slider, LV_ALIGN_LEFT_MID, 0, 0);
     lv_slider_set_range(slider, 10, 255);
     lv_slider_set_value(slider, 255, LV_ANIM_OFF);
@@ -100,7 +114,7 @@ lv_obj_t* settingsCreate() {
     // --- Buttons ---
     // WiFi reset
     lv_obj_t* btnReset = lv_btn_create(screen);
-    lv_obj_set_size(btnReset, g_screenW - 40, 38);
+    lv_obj_set_size(btnReset, resetWidth, 38);
     lv_obj_set_style_bg_color(btnReset, lv_color_hex(0x7F1D1D), 0);
     lv_obj_set_style_radius(btnReset, 6, 0);
     lv_obj_add_event_cb(btnReset, onWifiReset, LV_EVENT_CLICKED, NULL);
@@ -111,7 +125,7 @@ lv_obj_t* settingsCreate() {
 
     // Reboot
     lv_obj_t* btnReboot = lv_btn_create(screen);
-    lv_obj_set_size(btnReboot, g_screenW - 40, 38);
+    lv_obj_set_size(btnReboot, rebootWidth, 38);
     lv_obj_set_style_bg_color(btnReboot, lv_color_hex(0x1E293B), 0);
     lv_obj_set_style_radius(btnReboot, 6, 0);
     lv_obj_add_event_cb(btnReboot, onReboot, LV_EVENT_CLICKED, NULL);
@@ -160,6 +174,24 @@ lv_obj_t* settingsCreate() {
     lv_obj_set_style_text_font(lblVer, &lv_font_montserrat_10, 0);
     lv_label_set_text_fmt(lblVer, "AgentDeck Display v%s", FIRMWARE_VERSION);
 
+#if defined(BOARD_JC3636K518)
+    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 40);
+    lv_obj_align(lblWifi, LV_ALIGN_TOP_MID, 0, 78);
+    lv_obj_align(lblBridge, LV_ALIGN_TOP_MID, 0, 101);
+    lv_obj_align(lblBright, LV_ALIGN_TOP_MID, 0, 131);
+    lv_obj_align(sliderRow, LV_ALIGN_TOP_MID, 0, 153);
+    lv_obj_align(btnReset, LV_ALIGN_TOP_MID, 0, 197);
+    lv_obj_align(btnReboot, LV_ALIGN_TOP_MID, 0, 246);
+    lv_obj_align(lblVer, LV_ALIGN_TOP_MID, 0, 300);
+
+    lv_obj_t* const connectionLabels[] = {lblWifi, lblBridge};
+    for (auto* label : connectionLabels) {
+        lv_obj_set_width(label, 218);
+        lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
+        lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+    }
+#endif
+
     return screen;
 }
 
@@ -172,7 +204,7 @@ void settingsUpdate() {
     } else {
         snprintf(buf, sizeof(buf), "WiFi: Not connected");
     }
-    lv_label_set_text(lblWifi, buf);
+    if (std::strcmp(lv_label_get_text(lblWifi), buf) != 0) lv_label_set_text(lblWifi, buf);
 
     lockState();
     if (g_state.wsConnected) {
@@ -185,7 +217,7 @@ void settingsUpdate() {
         snprintf(buf, sizeof(buf), "Bridge: Disconnected");
     }
     unlockState();
-    lv_label_set_text(lblBridge, buf);
+    if (std::strcmp(lv_label_get_text(lblBridge), buf) != 0) lv_label_set_text(lblBridge, buf);
 }
 
 }  // namespace Screens

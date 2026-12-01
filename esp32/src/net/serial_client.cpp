@@ -7,6 +7,9 @@
 #include "../util/memory.h"
 #include "../util/ota_capability.h"
 #include "../util/reset_reason.h"
+#if defined(BOARD_JC3636K518)
+#include "../../boards/board_config.h"
+#endif
 #if defined(BOARD_T_EMBED)
 #include "../input/power_monitor.h"
 #include "../input/ir_receiver.h"
@@ -110,6 +113,8 @@ static void sendDeviceInfoSerial() {
     resp["board"] = "t_display_pro";
     #elif defined(BOARD_ESP32_C6_147)
     resp["board"] = "esp32_c6_147";
+    #elif defined(BOARD_JC3636K518)
+    resp["board"] = agentdeckBoardName();
     #elif IS_ROUND
     resp["board"] = "round_amoled";
     #elif defined(BOARD_BOX_86) || defined(BOARD_86_BOX)

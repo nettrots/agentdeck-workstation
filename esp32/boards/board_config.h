@@ -7,6 +7,8 @@
     #include "board_35_ips.h"
 #elif defined(BOARD_BOX_86) || defined(BOARD_86_BOX)
     #include "board_86_box.h"
+#elif defined(BOARD_JC3636K518)
+    #include "board_jc3636k518.h"
 #elif defined(BOARD_AMOLED) || defined(BOARD_ROUND_AMOLED)
     #include "board_round_amoled.h"
 #elif defined(BOARD_LED8X32) || defined(BOARD_ULANZI_TC001)
@@ -60,6 +62,8 @@ inline const char* agentdeckBoardName() {
         return "t_display_pro";
     #elif defined(BOARD_ESP32_C6_147)
         return "esp32_c6_147";
+    #elif defined(BOARD_JC3636K518)
+        return "jc3636k518";
     #elif defined(BOARD_AMOLED) || defined(BOARD_ROUND_AMOLED)
         return "round_amoled";
     #elif defined(BOARD_BOX_86) || defined(BOARD_86_BOX)

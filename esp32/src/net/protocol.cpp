@@ -29,6 +29,9 @@
 // BOARD_SPK_CODEC_ES8311, ...) that the guards below test. Only the -DBOARD_*
 // selectors come from build flags; everything else needs this include first.
 #include "../boards/board_config.h"
+#if defined(BOARD_JC3636K518)
+#include "../state/workstation_telemetry.h"
+#endif
 #if defined(BOARD_IPS35) || defined(BOARD_AMOLED)
 #include <Wire.h>
 #endif
@@ -461,6 +464,28 @@ static void handleSessionsList(JsonObject& obj) {
     readDot(obj["dot"]);
 
     JsonArray sessions = obj["sessions"].as<JsonArray>();
+#if defined(BOARD_JC3636K518)
+    for (size_t index = 0; index < sessions.size();) {
+        const JsonObject row = sessions[index].as<JsonObject>();
+        if (strcmp(row["id"] | "", "workstation-telemetry-v1")) {
+            ++index;
+            continue;
+        }
+        WorkstationTelemetry sample{};
+        if (sscanf(row["activity"] | "", "%d,%d,%d,%d,%d,%lu,%d,%d,%d,%d,%d,%d",
+                   &sample.cpu, &sample.memory, &sample.disk, &sample.freeGiB, &sample.ports,
+                   &sample.sampledAt, &sample.temperature, &sample.conditions, &sample.high,
+                   &sample.low, &sample.rain, &sample.weatherAge) == 12 &&
+            sample.sampledAt != g_workstationTelemetry.sampledAt) {
+            const char* city = row["projectName"] | "";
+            if (strcmp(city, "PC telemetry")) copyTextU8(sample.city, sizeof(sample.city), city);
+            sample.receivedAt = millis();
+            g_workstationTelemetry = sample;
+        }
+        // This bridge row carries stats, so it never occupies a session slot.
+        sessions.remove(index);
+    }
+#endif
     // Cap 10 — keep in sync with sessions[10] (agent_state.h) and
     // SERIAL_SESSIONS_CAP (bridge/src/esp32-serial.ts).
     uint8_t incomingCount = min((int)sessions.size(), 10);
@@ -1087,7 +1112,7 @@ static void handleWifiProvision(JsonObject& obj) {
         // A voice-capable IPS10 is deliberately dual-home: its 115200-baud
         // CH340 cannot carry real-time PCM, so state stays serial-primary while
         // voice rides WS. Every other board preserves the single-path rule.
-#if defined(BOARD_IPS10) && defined(BOARD_HAS_VOICE_CAPTURE)
+#if (defined(BOARD_IPS10) && defined(BOARD_HAS_VOICE_CAPTURE)) || defined(BOARD_JC3636K518)
         constexpr bool allowWifiAlongsideSerial = true;
 #else
         constexpr bool allowWifiAlongsideSerial = false;
@@ -1474,6 +1499,17 @@ static void sendDeviceInfo() {
     // without stealing the serial port.
     resp["timelineCount"] = g_state.timelineCount;
     resp["sessionCount"] = g_state.sessionCount;
+#if defined(BOARD_JC3636K518)
+    {
+        lockState();
+        const auto data = g_workstationTelemetry;
+        unlockState();
+        const bool recent = data.sampledAt && millis() - data.receivedAt <= 25000;
+        resp["pcMetrics"] = recent;
+        resp["weatherReady"] = recent && data.weatherAge >= 0 && data.conditions >= 0;
+        if (recent) resp["devPortMask"] = data.ports;
+    }
+#endif
     resp["usageFiveH"] = (int)g_state.fiveHourPercent;   // -1 = no usage data held
     resp["usageCodex5H"] = (int)g_state.codexPrimaryPercent;
     resp["usageCodex7D"] = (int)g_state.codexSecondaryPercent;

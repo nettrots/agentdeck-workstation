@@ -1,0 +1,508 @@
+#if defined(BOARD_JC3636K518)
+#include "work_desk.h"
+#include <Arduino.h>
+#include <esp_random.h>
+#include "../../../boards/board_config.h"
+#include "../../net/ws_client.h"
+#include "../../state/agent_state.h"
+#include "../../state/workstation_telemetry.h"
+
+WorkstationTelemetry g_workstationTelemetry{};
+
+namespace WorkDesk {
+namespace {
+lv_obj_t* connection;
+lv_obj_t* totals;
+lv_obj_t* sessionCard;
+lv_obj_t* sessionStatus;
+lv_obj_t* sessionProject;
+lv_obj_t* sessionModel;
+lv_obj_t* position;
+lv_obj_t* statusRing[10];
+lv_obj_t* cardAccent;
+constexpr uint32_t statusColors[] = {0xffbd82, 0x72cdff, 0x8dddbd};
+char selectedId[32];
+char pressedId[32];
+char openSessionId[32];
+char openRequest[9];
+char openKind;
+uint32_t openStarted;
+uint32_t feedbackAt;
+const char* feedback;
+bool openPending;
+int browseDelta;
+lv_obj_t* clockLabel;
+lv_obj_t* timerNote;
+lv_obj_t* startLabel;
+uint32_t timerLength = 25 * 60 * 1000;
+uint32_t remaining = timerLength;
+uint32_t startMs;
+bool running;
+lv_obj_t* resourceLabels[3];
+lv_obj_t* resourceBars[3];
+lv_obj_t* resourceNote;
+lv_obj_t* weatherCity;
+lv_obj_t* weatherTemp;
+lv_obj_t* weatherDescription;
+lv_obj_t* weatherRange;
+lv_obj_t* weatherNote;
+lv_obj_t* portLights[4];
+lv_obj_t* portStates[4];
+lv_obj_t* portsNote;
+constexpr const char* resourceNames[] = {"CPU", "Memory", "System drive"};
+constexpr const char* portNumbers[] = {"3000", "5173", "8000", "8080"};
+
+struct Channel {
+    int pin;
+    int step;
+    uint32_t lowSince;
+};
+Channel clockwise{BOARD_PIN_KNOB_CW, 1, 0};
+Channel counterclockwise{BOARD_PIN_KNOB_CCW, -1, 0};
+portMUX_TYPE wheelLock = portMUX_INITIALIZER_UNLOCKED;
+volatile int wheelDelta;
+
+// The K518 directional switch pulses one channel per detent.
+void IRAM_ATTR onWheelEdge(void* argument) {
+    auto* channel = static_cast<Channel*>(argument);
+    uint32_t now = micros();
+    if (!digitalRead(channel->pin)) {
+        channel->lowSince = now;
+    } else if (channel->lowSince && now - channel->lowSince >= 1500) {
+        channel->lowSince = 0;
+        portENTER_CRITICAL_ISR(&wheelLock);
+        wheelDelta += channel->step;
+        portEXIT_CRITICAL_ISR(&wheelLock);
+    }
+}
+
+lv_obj_t* screen(const char* title) {
+    auto* root = lv_obj_create(nullptr);
+    lv_obj_set_style_bg_color(root, lv_color_hex(0x101923), 0);
+    lv_obj_set_style_text_color(root, lv_color_hex(0xeef4ff), 0);
+    lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
+    auto* heading = lv_label_create(root);
+    lv_label_set_text_static(heading, title);
+    lv_obj_set_style_text_font(heading, &lv_font_montserrat_20, 0);
+    lv_obj_align(heading, LV_ALIGN_TOP_MID, 0, 42);
+    return root;
+}
+
+lv_obj_t* centered(lv_obj_t* parent, int y, int width = 250) {
+    auto* label = lv_label_create(parent);
+    lv_obj_set_width(label, width);
+    lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(label, LV_ALIGN_TOP_MID, 0, y);
+    return label;
+}
+
+void setLabel(lv_obj_t* label, const char* text) {
+    if (strcmp(lv_label_get_text(label), text)) lv_label_set_text(label, text);
+}
+
+void setTextColor(lv_obj_t* label, uint32_t color) {
+    const auto value = lv_color_hex(color);
+    if (!lv_color_eq(lv_obj_get_style_text_color(label, LV_PART_MAIN), value))
+        lv_obj_set_style_text_color(label, value, 0);
+}
+
+WorkstationTelemetry recentTelemetry(bool connected) {
+    lockState();
+    auto sample = g_workstationTelemetry;
+    unlockState();
+    if (!connected || millis() - sample.receivedAt > 25000) sample.sampledAt = 0;
+    return sample;
+}
+
+const char* weatherCondition(int code) {
+    if (code == 0) return "Clear";
+    if (code == 1 || code == 2) return "Partly cloudy";
+    if (code == 3) return "Overcast";
+    if (code == 45 || code == 48) return "Fog";
+    if ((code >= 71 && code <= 77) || code == 85 || code == 86) return "Snow";
+    if (code >= 95) return "Thunderstorms";
+    return code >= 51 && code <= 82 ? "Rain or drizzle" : "Conditions unavailable";
+}
+
+lv_obj_t* panel(lv_obj_t* root, int width, int height, int y) {
+    auto* box = lv_obj_create(root);
+    lv_obj_remove_style_all(box);
+    lv_obj_set_size(box, width, height);
+    lv_obj_align(box, LV_ALIGN_TOP_MID, 0, y);
+    lv_obj_set_style_radius(box, 15, 0);
+    lv_obj_set_style_bg_color(box, lv_color_hex(0x1b2a3c), 0);
+    lv_obj_set_style_bg_grad_color(box, lv_color_hex(0x14202e), 0);
+    lv_obj_set_style_bg_grad_dir(box, LV_GRAD_DIR_VER, 0);
+    lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(box, 1, 0);
+    lv_obj_set_style_border_color(box, lv_color_hex(0x2e455c), 0);
+    lv_obj_set_clickable(box, false);
+    lv_obj_set_scrollable(box, false);
+    return box;
+}
+
+lv_obj_t* footer(lv_obj_t* root) {
+    auto* label = centered(root, 277, 218);
+    lv_obj_set_style_text_color(label, lv_color_hex(0x9eafc4), 0);
+    return label;
+}
+
+void showOpenFeedback(const char* message, uint32_t now) {
+    feedback = message;
+    feedbackAt = now;
+}
+
+void openSelected(lv_event_t*) {
+    if (openPending || !openKind || browseDelta || strcmp(pressedId, selectedId) ||
+        lv_screen_active() != lv_obj_get_screen(sessionCard)) return;
+    if (!Net::wsConnected()) {
+        showOpenFeedback("AgentDeck offline", millis());
+        return;
+    }
+    // Only IDs issued by Workstation go into this JSON frame.
+    if (strlen(selectedId) != 27 || strncmp(selectedId, "orca-", 5) ||
+        strspn(selectedId + 5, "0123456789abcdef") != 22) return;
+    snprintf(openSessionId, sizeof(openSessionId), "%s", selectedId);
+    snprintf(openRequest, sizeof(openRequest), "%08lx", (unsigned long)esp_random());
+    char command[Net::OUTBOUND_MAX_LEN];
+    snprintf(command, sizeof(command),
+             "{\"type\":\"session_command\",\"sessionId\":\"%s\","
+             "\"command\":{\"type\":\"workstation_open_orca\",\"request\":\"%s\"}}",
+             openSessionId, openRequest);
+    openStarted = millis();
+    openPending = true;
+    Net::queueOutbound(command);
+}
+
+uint8_t priorityOf(const SessionInfo& session) {
+    if (strncmp(session.state, "awaiting", 8) == 0) return 0;
+    if (strcmp(session.state, "processing") == 0) return 1;
+    return 2;
+}
+
+const char* agentLabel(const char* kind) {
+    if (!strncmp(kind, "codex", 5)) return "Codex";
+    if (!strncmp(kind, "claude", 6)) return "Claude";
+    if (!strcmp(kind, "github-copilot")) return "Copilot";
+    if (!strcmp(kind, "cursor")) return "Cursor";
+    if (!strncmp(kind, "grok", 4)) return "Grok";
+    if (!strcmp(kind, "opencode")) return "OpenCode";
+    if (!strcmp(kind, "gemini")) return "Gemini";
+    return *kind ? kind : "Agent";
+}
+
+lv_obj_t* button(lv_obj_t* root, int x, int y, const char* text, lv_event_cb_t cb) {
+    auto* control = lv_button_create(root);
+    lv_obj_set_size(control, 78, 40);
+    lv_obj_align(control, LV_ALIGN_CENTER, x, y);
+    lv_obj_add_event_cb(control, cb, LV_EVENT_CLICKED, nullptr);
+    auto* label = lv_label_create(control);
+    lv_label_set_text_static(label, text);
+    lv_obj_center(label);
+    return label;
+}
+
+void toggleTimer(lv_event_t*) {
+    if (running) {
+        const uint32_t elapsed = millis() - startMs;
+        remaining = elapsed < remaining ? remaining - elapsed : 0;
+        running = false;
+    } else {
+        if (!remaining) remaining = timerLength;
+        startMs = millis();
+        running = true;
+    }
+}
+
+void resetTimer(lv_event_t*) { running = false; remaining = timerLength; }
+void changeLength(lv_event_t*) {
+    timerLength = timerLength == 25 * 60 * 1000 ? 5 * 60 * 1000 : 25 * 60 * 1000;
+    resetTimer(nullptr);
+}
+}
+
+void initWheel() {
+    Channel* const channels[] = {&clockwise, &counterclockwise};
+    for (auto* channel : channels) {
+        pinMode(channel->pin, INPUT_PULLUP);
+        attachInterruptArg(channel->pin, onWheelEdge, channel, CHANGE);
+    }
+}
+
+int readWheel() {
+    portENTER_CRITICAL(&wheelLock);
+    const int delta = wheelDelta;
+    wheelDelta = 0;
+    portEXIT_CRITICAL(&wheelLock);
+    return delta;
+}
+
+lv_obj_t* createSessions() {
+    auto* root = screen("Agent sessions");
+    // Each tick follows the same clockwise order as the rotary selector.
+    for (int i = 0; i < 10; ++i) {
+        auto* tick = lv_arc_create(root);
+        statusRing[i] = tick;
+        lv_obj_remove_style_all(tick);
+        lv_obj_set_size(tick, 328, 328);
+        lv_obj_center(tick);
+        lv_obj_set_style_bg_opa(tick, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_arc_width(tick, 4, LV_PART_MAIN);
+        lv_obj_set_style_arc_rounded(tick, true, LV_PART_MAIN);
+        lv_obj_set_style_arc_opa(tick, LV_OPA_COVER, LV_PART_MAIN);
+        lv_obj_set_style_arc_opa(tick, LV_OPA_TRANSP, LV_PART_INDICATOR);
+        lv_obj_set_clickable(tick, false);
+        lv_obj_set_scrollable(tick, false);
+        lv_arc_set_bg_angles(tick, (141 + 26 * i) % 360, (156 + 26 * i) % 360);
+        lv_obj_set_style_arc_color(tick, lv_color_hex(0x263b4d), LV_PART_MAIN);
+    }
+    connection = centered(root, 73, 216);
+    lv_obj_set_style_text_color(connection, lv_color_hex(0x9eafc4), 0);
+    totals = centered(root, 103, 238);
+    lv_obj_set_style_text_font(totals, &lv_font_montserrat_18, 0);
+    sessionCard = lv_button_create(root);
+    lv_obj_set_size(sessionCard, 238, 112);
+    lv_obj_align(sessionCard, LV_ALIGN_TOP_MID, 0, 139);
+    lv_obj_set_style_bg_color(sessionCard, lv_color_hex(0x213144), 0);
+    lv_obj_set_style_border_width(sessionCard, 1, 0);
+    lv_obj_set_style_border_color(sessionCard, lv_color_hex(0x45617d), 0);
+    lv_obj_set_style_radius(sessionCard, 15, 0);
+    lv_obj_add_flag(sessionCard, LV_OBJ_FLAG_GESTURE_BUBBLE);
+    lv_obj_add_event_cb(sessionCard, [](lv_event_t*) { browseSessions(1); }, LV_EVENT_SHORT_CLICKED, nullptr);
+    lv_obj_add_event_cb(sessionCard, [](lv_event_t*) {
+        snprintf(pressedId, sizeof(pressedId), "%s", selectedId);
+    }, LV_EVENT_PRESSED, nullptr);
+    lv_obj_add_event_cb(sessionCard, [](lv_event_t*) { pressedId[0] = '\0'; }, LV_EVENT_GESTURE, nullptr);
+    lv_obj_add_event_cb(sessionCard, openSelected, LV_EVENT_LONG_PRESSED, nullptr);
+    lv_obj_set_style_bg_grad_color(sessionCard, lv_color_hex(0x111c29), 0);
+    lv_obj_set_style_bg_grad_dir(sessionCard, LV_GRAD_DIR_VER, 0);
+    cardAccent = lv_obj_create(sessionCard);
+    lv_obj_remove_style_all(cardAccent);
+    lv_obj_set_clickable(cardAccent, false);
+    lv_obj_set_scrollable(cardAccent, false);
+    lv_obj_set_size(cardAccent, 3, 56);
+    lv_obj_align(cardAccent, LV_ALIGN_LEFT_MID, -5, 0);
+    lv_obj_set_style_radius(cardAccent, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(cardAccent, LV_OPA_COVER, 0);
+    sessionStatus = centered(sessionCard, 8, 216);
+    lv_obj_set_style_text_font(sessionStatus, &lv_font_montserrat_18, 0);
+    sessionProject = centered(sessionCard, 41, 210);
+    sessionModel = centered(sessionCard, 68, 208);
+    lv_obj_set_style_text_color(sessionModel, lv_color_hex(0xadbed4), 0);
+    position = centered(root, 265, 212);
+    lv_obj_set_style_text_color(position, lv_color_hex(0xadbed4), 0);
+    lv_label_set_text_static(centered(root, 288, 190), "Swipe for more screens");
+    return root;
+}
+
+void browseSessions(int delta) { browseDelta += delta % 10; }
+
+void updateSessions(bool connected) {
+    char status[56] = "No sessions";
+    char project[40] = "";
+    char model[32] = "";
+    unsigned working = 0, waiting = 0;
+    uint8_t order[10];
+    uint8_t ringModes[10];
+    int count = 0, selected = 0;
+    uint8_t mode = 2;
+    const uint32_t now = millis();
+    openKind = '\0';
+    lockState();
+    for (uint8_t priority = 0; priority < 3; ++priority) {
+        for (uint8_t i = 0; i < g_state.sessionCount && count < 10; ++i) {
+            if (priorityOf(g_state.sessions[i]) != priority) continue;
+            if (!strcmp(g_state.sessions[i].id, selectedId)) selected = count;
+            if (openPending && !strcmp(g_state.sessions[i].id, openSessionId)) {
+                const char* activity = g_state.sessions[i].activity;
+                if (!strncmp(activity, "Orca:", 5) && strlen(activity) > 18 && activity[8] == ':' &&
+                    !strncmp(activity + 9, openRequest, 8) && activity[17] == ':') {
+                    showOpenFeedback(!strcmp(activity + 18, "opened") ? "Opened in Orca" : "Could not open in Orca", now);
+                    openPending = false;
+                }
+            }
+            order[count] = i;
+            ringModes[count++] = priority;
+            working += priority == 1;
+            waiting += priority == 0;
+        }
+    }
+    if (count && connected) {
+        selected = (selected + browseDelta % count + count) % count;
+        const auto& session = g_state.sessions[order[selected]];
+        mode = priorityOf(session);
+        snprintf(selectedId, sizeof(selectedId), "%s", session.id);
+        const bool orcaCard = !strncmp(session.activity, "Orca:T:", 7) || !strncmp(session.activity, "Orca:W:", 7);
+        if (orcaCard) openKind = session.activity[5];
+        const bool finished = !strcmp(session.activity, "Finished") || (orcaCard && session.activity[7] == 'F');
+        const char* detail = mode == 0 ? "Needs you" : mode == 1 ? "Working" :
+                             finished ? "Finished" : "Ready";
+        snprintf(status, sizeof(status), "%s / %s", agentLabel(session.agentType), detail);
+        snprintf(project, sizeof(project), "%s", session.projectName);
+        snprintf(model, sizeof(model), "%s", session.modelName);
+    }
+    unlockState();
+    static uint8_t lastTickModes[10] = {};
+    for (int i = 0; i < 10; ++i) {
+        const uint8_t tickMode = connected && i < count ? 1 + ringModes[i] + (i == selected ? 3 : 0) : 0;
+        if (tickMode == lastTickModes[i]) continue;
+        lv_obj_set_style_arc_color(statusRing[i], lv_color_hex(tickMode ? statusColors[(tickMode - 1) % 3] : 0x263b4d), LV_PART_MAIN);
+        lv_obj_set_style_arc_width(statusRing[i], tickMode >= 4 ? 8 : 4, LV_PART_MAIN);
+        lv_obj_set_style_arc_opa(statusRing[i], tickMode >= 4 || !tickMode ? LV_OPA_COVER : LV_OPA_60, LV_PART_MAIN);
+        lastTickModes[i] = tickMode;
+    }
+    browseDelta = 0;
+    if (openPending && (!connected || now - openStarted >= 11000)) {
+        openPending = false;
+        showOpenFeedback("No reply from Orca", now);
+    }
+    char text[52];
+    setLabel(connection, connected ? "AgentDeck connected" : "AgentDeck offline");
+    snprintf(text, sizeof(text), "%u waiting   %u working", connected ? waiting : 0, connected ? working : 0);
+    setLabel(totals, text);
+    setLabel(sessionStatus, connected ? status : "Waiting for connection");
+    setLabel(sessionProject, project);
+    setLabel(sessionModel, model);
+    if (openPending) snprintf(text, sizeof(text), "Opening in Orca...");
+    else if (feedback && now - feedbackAt < 3500) snprintf(text, sizeof(text), "%s", feedback);
+    else if (count && connected) snprintf(text, sizeof(text), "%d / %d   %s", selected + 1, count,
+        openKind == 'T' ? "Hold to open" : openKind == 'W' ? "Hold for worktree" : "Turn or tap");
+    else text[0] = '\0';
+    setLabel(position, text);
+    static uint8_t lastMode = 255;
+    if (mode != lastMode) {
+        const auto accent = lv_color_hex(statusColors[mode]);
+        lv_obj_set_style_text_color(sessionStatus, accent, 0);
+        lv_obj_set_style_border_color(sessionCard, accent, 0);
+        lv_obj_set_style_bg_color(cardAccent, accent, 0);
+        lastMode = mode;
+    }
+}
+
+lv_obj_t* createTimer() {
+    auto* root = screen("Focus timer");
+    clockLabel = centered(root, 110);
+    lv_obj_set_style_text_font(clockLabel, &lv_font_montserrat_20, 0);
+    timerNote = centered(root, 148);
+    startLabel = button(root, -45, 35, "Start", toggleTimer);
+    button(root, 45, 35, "Reset", resetTimer);
+    button(root, 0, 93, "5 / 25 min", changeLength);
+    return root;
+}
+
+lv_obj_t* createResources() {
+    auto* root = screen("PC resources");
+    for (int i = 0; i < 3; ++i) {
+        auto* box = panel(root, 218, 51, 89 + 58 * i);
+        resourceLabels[i] = centered(box, 6, 186);
+        auto* bar = lv_bar_create(box);
+        resourceBars[i] = bar;
+        lv_obj_set_size(bar, 164, 6);
+        lv_obj_align(bar, LV_ALIGN_BOTTOM_MID, 0, -8);
+        lv_obj_set_style_bg_color(bar, lv_color_hex(0x314459), LV_PART_MAIN);
+        lv_obj_set_style_bg_color(bar, lv_color_hex(0x72cdff), LV_PART_INDICATOR);
+    }
+    resourceNote = footer(root);
+    return root;
+}
+
+void updateResources(bool connected) {
+    const auto data = recentTelemetry(connected);
+    const int values[] = {data.cpu, data.memory, data.disk};
+    char text[48];
+    for (int i = 0; i < 3; ++i) {
+        const int value = data.sampledAt ? values[i] : -1;
+        if (value >= 0 && value <= 100) snprintf(text, sizeof(text), "%s  %d%%", resourceNames[i], value);
+        else snprintf(text, sizeof(text), "%s  --", resourceNames[i]);
+        setLabel(resourceLabels[i], text);
+        const int barValue = constrain(value, 0, 100);
+        if (lv_bar_get_value(resourceBars[i]) != barValue) lv_bar_set_value(resourceBars[i], barValue, LV_ANIM_OFF);
+        setTextColor(resourceLabels[i], value >= 85 ? 0xffbd82 : 0xeef4ff);
+    }
+    if (data.sampledAt && data.freeGiB >= 0) snprintf(text, sizeof(text), "%d GiB free on system drive", data.freeGiB);
+    else snprintf(text, sizeof(text), "%s", data.sampledAt ? "Disk data unavailable" : "Waiting for Windows data");
+    setLabel(resourceNote, text);
+}
+
+lv_obj_t* createWeather() {
+    auto* root = screen("Weather");
+    weatherCity = centered(root, 76, 198);
+    auto* box = panel(root, 220, 145, 106);
+    weatherTemp = centered(box, 20, 194);
+    lv_obj_set_style_text_font(weatherTemp, &lv_font_montserrat_20, 0);
+    weatherDescription = centered(box, 58, 190);
+    weatherRange = centered(box, 100, 204);
+    weatherNote = footer(root);
+    return root;
+}
+
+void updateWeather(bool connected) {
+    const auto data = recentTelemetry(connected);
+    const bool valid = data.sampledAt && data.city[0] && data.weatherAge >= 0 && data.weatherAge <= 60 && data.conditions >= 0;
+    setLabel(weatherCity, data.city[0] ? data.city : "Local forecast");
+    char temp[27] = "--";
+    char range[44] = "";
+    char rain[40] = "";
+    if (valid) {
+        snprintf(temp, sizeof(temp), "%d\xc2\xb0" "F", data.temperature);
+        snprintf(range, sizeof(range), "High %d\xc2\xb0   Low %d\xc2\xb0", data.high, data.low);
+        snprintf(rain, sizeof(rain), "%d%% precip today%s", data.rain, data.weatherAge >= 20 ? " (cached)" : "");
+    }
+    setLabel(weatherTemp, temp);
+    setTextColor(weatherTemp, valid && data.temperature >= 60 ? 0xffbd82 : 0x72cdff);
+    setLabel(weatherDescription, valid ? weatherCondition(data.conditions) : (data.city[0] ? "Forecast unavailable" : "Set a city on the PC"));
+    setLabel(weatherRange, range);
+    setLabel(weatherNote, valid ? rain : !connected ? "Waiting for Windows data" : "Open-Meteo");
+}
+
+lv_obj_t* createPorts() {
+    auto* root = screen("Local dev ports");
+    auto* box = panel(root, 222, 162, 95);
+    for (int i = 0; i < 4; ++i) {
+        auto* port = lv_label_create(box);
+        lv_label_set_text_static(port, portNumbers[i]);
+        lv_obj_align(port, LV_ALIGN_TOP_LEFT, 37, 16 + 37 * i);
+        auto* light = lv_obj_create(box);
+        portLights[i] = light;
+        lv_obj_remove_style_all(light);
+        lv_obj_set_clickable(light, false);
+        lv_obj_set_size(light, 7, 7);
+        lv_obj_set_style_radius(light, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_opa(light, LV_OPA_COVER, 0);
+        lv_obj_align(light, LV_ALIGN_TOP_LEFT, 17, 22 + 37 * i);
+        portStates[i] = lv_label_create(box);
+        lv_obj_align(portStates[i], LV_ALIGN_TOP_RIGHT, -18, 16 + 37 * i);
+    }
+    portsNote = footer(root);
+    return root;
+}
+
+void updatePorts(bool connected) {
+    const auto data = recentTelemetry(connected);
+    for (int i = 0; i < 4; ++i) {
+        const bool listening = data.sampledAt && (data.ports & (1 << i));
+        const auto color = listening ? 0x8dddbd : 0x9eafc4;
+        const auto lightColor = lv_color_hex(color);
+        if (!lv_color_eq(lv_obj_get_style_bg_color(portLights[i], LV_PART_MAIN), lightColor))
+            lv_obj_set_style_bg_color(portLights[i], lightColor, 0);
+        setTextColor(portStates[i], color);
+        setLabel(portStates[i], data.sampledAt ? (listening ? "Listening" : "Closed") : "--");
+    }
+    setLabel(portsNote, data.sampledAt ? "TCP on this Windows PC" : "Waiting for Windows data");
+}
+
+void updateTimer(uint32_t now) {
+    const uint32_t elapsed = running ? now - startMs : 0;
+    if (running && elapsed >= remaining) { running = false; remaining = 0; }
+    const uint32_t seconds = remaining > elapsed ? (remaining - elapsed + 999) / 1000 : 0;
+    char time[16];
+    snprintf(time, sizeof(time), "%02lu:%02lu", (unsigned long)(seconds / 60), (unsigned long)(seconds % 60));
+    if (strcmp(lv_label_get_text(clockLabel), time)) lv_label_set_text(clockLabel, time);
+    const char* note = !remaining ? "Time is up" : running ? "Focus session running" : "Ready to focus";
+    const char* action = running ? "Pause" : "Start";
+    if (strcmp(lv_label_get_text(timerNote), note)) lv_label_set_text_static(timerNote, note);
+    if (strcmp(lv_label_get_text(startLabel), action)) lv_label_set_text_static(startLabel, action);
+}
+}
+#endif

@@ -66,6 +66,9 @@
 #include "ui/screens/aquarium.h"
 #include "ui/screens/settings.h"
 #include "ui/screens/permission.h"
+#if defined(BOARD_JC3636K518)
+#include "ui/screens/work_desk.h"
+#endif
 #endif
 
 // ===== Global state =====
@@ -74,14 +77,30 @@ SemaphoreHandle_t g_stateMutex = nullptr;
 
 #if !defined(BOARD_LED8X32) && !defined(BOARD_EINK_SURFACE) && !defined(BOARD_T_EMBED) && !defined(BOARD_T_DISPLAY_PRO)
 // ===== Screen objects (LVGL boards only) =====
+#if !defined(BOARD_JC3636K518)
 static lv_obj_t* scrSplash = nullptr;
 static lv_obj_t* scrAquarium = nullptr;
+#endif
 static lv_obj_t* scrSettings = nullptr;
+#if defined(BOARD_JC3636K518)
+static lv_obj_t* scrSessions = nullptr;
+static lv_obj_t* scrTimer = nullptr;
+static lv_obj_t* scrResources = nullptr;
+static lv_obj_t* scrWeather = nullptr;
+static lv_obj_t* scrPorts = nullptr;
+#endif
 
 static enum {
     VIEW_SPLASH,
     VIEW_AQUARIUM,
-    VIEW_SETTINGS
+    VIEW_SETTINGS,
+#if defined(BOARD_JC3636K518)
+    VIEW_SESSIONS,
+    VIEW_TIMER,
+    VIEW_RESOURCES,
+    VIEW_WEATHER,
+    VIEW_PORTS,
+#endif
 } currentView = VIEW_SPLASH;
 #endif
 
@@ -250,6 +269,22 @@ static void networkTask(void* param) {
             unlockState();
         }
         lockState(); const bool needsPairing=g_state.pairingRequired; unlockState();
+#if defined(BOARD_JC3636K518)
+        // Windows provisions the endpoint over USB; a paired LAN can block discovery.
+        // Reuse the authenticated address after boot and after a Wi-Fi drop.
+        static uint32_t lastDirectAttemptMs = 0;
+        const uint32_t nowMs = millis();
+        if (!needsPairing && Net::wifiConnected() && !Net::wsConnected() && !Net::wsConnecting() &&
+            pairedBridgeIp[0] != '\0' && pairedBridgePort != 0 &&
+            (lastDirectAttemptMs == 0 || nowMs - lastDirectAttemptMs >= 10000)) {
+            lastDirectAttemptMs = nowMs;
+            char token[sizeof(g_state.authToken)] = {};
+            lockState();
+            snprintf(token, sizeof(token), "%s", g_state.authToken);
+            unlockState();
+            if (token[0] != '\0') Net::wsConnect(pairedBridgeIp, pairedBridgePort, token);
+        }
+#else
         if (!needsPairing && !Net::wifiRadioParked() && Net::wifiConnected() && !Net::wsConnected() && !Net::wsConnecting() && Net::mdnsPoll(bridge, pairedBridgeIp, pairedBridgePort)) {
             bool ipChanged = (strcmp(currentBridgeIp, bridge.ip) != 0) || (currentBridgePort != bridge.port);
             if (ipChanged || !Net::wsConnected()) {
@@ -288,6 +323,7 @@ static void networkTask(void* param) {
                 }
             }
         }
+#endif
 
         // === Long-disconnect recovery: kick mDNS cache when WS has been
         //     stuck at max backoff for >15s. This handles the case where the
@@ -348,7 +384,7 @@ static void networkTask(void* param) {
                 }
             }
         }
-#elif !defined(BOARD_IPS10)
+#elif !defined(BOARD_IPS10) && !defined(BOARD_JC3636K518)
         // Serial-primary WiFi radio parking (TTGO, TRMNL 7.5", and every other board
         // except TC001/LED8X32 above and IPS10 which parks via its own block).
         // When the daemon is actively driving this board over USB serial, serial
@@ -757,6 +793,7 @@ static void uiTask(void* param) {
     }
 }
 #elif !defined(BOARD_LED8X32) && !defined(BOARD_EINK_SURFACE)
+#if !defined(BOARD_JC3636K518)
 // ===== Settings long-press handler =====
 static void onLongPress(lv_event_t* e) {
 #if defined(BOARD_IPS10)
@@ -769,15 +806,42 @@ static void onLongPress(lv_event_t* e) {
         currentView = VIEW_SETTINGS;
     }
 }
+#endif
 
 // ===== Settings gesture (swipe down = back to aquarium) =====
 static void settingsGesture(lv_event_t* e) {
     lv_dir_t dir = lv_indev_get_gesture_dir(lv_indev_active());
     if (dir == LV_DIR_BOTTOM || dir == LV_DIR_TOP) {
+#if defined(BOARD_JC3636K518)
+        lv_screen_load(scrSessions);
+        currentView = VIEW_SESSIONS;
+#else
         lv_screen_load_anim(scrAquarium, LV_SCR_LOAD_ANIM_FADE_IN, 200, 0, false);
         currentView = VIEW_AQUARIUM;
+#endif
     }
 }
+
+#if defined(BOARD_JC3636K518)
+static void navigateDesk(int delta) {
+    const decltype(currentView) views[] = {VIEW_SESSIONS, VIEW_RESOURCES, VIEW_WEATHER, VIEW_PORTS, VIEW_TIMER, VIEW_SETTINGS};
+    lv_obj_t* const screens[] = {scrSessions, scrResources, scrWeather, scrPorts, scrTimer, scrSettings};
+    constexpr int count = sizeof(views) / sizeof(views[0]);
+    int index = 0;
+    for (int i = 0; i < count; ++i) if (currentView == views[i]) index = i;
+    index = (index + delta % count + count) % count;
+    if (views[index] == currentView) return;
+    currentView = views[index];
+    lv_screen_load(screens[index]);
+}
+
+static void deskGesture(lv_event_t*) {
+    lv_dir_t direction = lv_indev_get_gesture_dir(lv_indev_active());
+    if (direction == LV_DIR_LEFT || direction == LV_DIR_RIGHT) {
+        navigateDesk(direction == LV_DIR_LEFT ? 1 : -1);
+    }
+}
+#endif
 
 // ===== UI task (Core 1) =====
 static void uiTask(void* param) {
@@ -787,6 +851,22 @@ static void uiTask(void* param) {
     UI::displayInit();
 
     // Create screens
+#if defined(BOARD_JC3636K518)
+    scrSessions = WorkDesk::createSessions();
+    scrTimer = WorkDesk::createTimer();
+    scrResources = WorkDesk::createResources();
+    scrWeather = WorkDesk::createWeather();
+    scrPorts = WorkDesk::createPorts();
+    scrSettings = Screens::settingsCreate();
+    WorkDesk::initWheel();
+    lv_obj_t* const screens[] = {scrSessions, scrResources, scrWeather, scrPorts, scrTimer, scrSettings};
+    for (auto* screen : screens) {
+        lv_obj_add_event_cb(screen, deskGesture, LV_EVENT_GESTURE, nullptr);
+    }
+    WorkDesk::updateSessions(false);
+    currentView = VIEW_SESSIONS;
+    lv_screen_load(scrSessions);
+#else
     scrSplash = Screens::splashCreate();
     lv_screen_load(scrSplash);
     Screens::splashSetStatus("Searching for AgentDeck...");
@@ -797,6 +877,7 @@ static void uiTask(void* param) {
 
     // Long press on aquarium → settings
     lv_obj_add_event_cb(lv_obj_get_child(scrAquarium, 0), onLongPress, LV_EVENT_LONG_PRESSED, NULL);
+#endif
 
     // Swipe on settings → back
     lv_obj_add_event_cb(scrSettings, settingsGesture, LV_EVENT_GESTURE, NULL);
@@ -805,6 +886,7 @@ static void uiTask(void* param) {
     Serial.println("[UI] Screens created, entering main loop");
 
     uint32_t lastFrameMs = millis();
+#if !defined(BOARD_JC3636K518)
     uint32_t splashStartMs = millis();
     bool everConnected = false;
     // Connection overlay is LEVEL-triggered: track the last status actually applied
@@ -813,6 +895,7 @@ static void uiTask(void* param) {
     // which resets this to -1 to force a re-apply onto the freshly created scrim.
     int lastOverlayStatus = -1;    // -1 = none applied yet / force re-apply
     uint32_t lastConnectedMs = 0;  // For reconnect-scrim grace period
+#endif
 
 #if defined(BOARD_TTGO) || defined(BOARD_ESP32_C6_147)
     // Physical button cycles rotation 90° per press (small panels, no touch UI).
@@ -898,6 +981,10 @@ static void uiTask(void* param) {
             } else {
                 UI::setOrientation(newLandscape);            // legacy bool (network)
             }
+#if defined(BOARD_JC3636K518)
+            // The panel stays 360 × 360, so its existing UI fits either orientation.
+            lv_obj_invalidate(lv_screen_active());
+#else
             // Hold onto the outgoing screens so we can delete them AFTER the new
             // active screen is loaded. The screen-create helpers do `lv_obj_create(NULL)`
             // and overwrite their module-static pointer without deleting the previous
@@ -940,6 +1027,7 @@ static void uiTask(void* param) {
             // the *actual* current status to it; otherwise the scrim's visibility
             // silently decouples from the real connection state on every rotation.
             lastOverlayStatus = -1;
+#endif
         }
 
         // Read view state
@@ -948,6 +1036,7 @@ static void uiTask(void* param) {
         bool connected = g_state.wsConnected || Net::serialConnected();
         unlockState();
 
+#if !defined(BOARD_JC3636K518)
         if (connected) {
             everConnected = true;
             lastConnectedMs = now;
@@ -1013,6 +1102,7 @@ static void uiTask(void* param) {
             lastOverlayStatus = (int)desiredOverlay;
             Screens::aquariumSetConnectionStatus(desiredOverlay);
         }
+#endif
 
         // Apply the host-display dim/restore every frame, independent of the active
         // view, so the panel sleeps with the Mac even on the timeline/detail screens.
@@ -1020,15 +1110,40 @@ static void uiTask(void* param) {
 
         // Update current view
         uint32_t tView0 = micros();
+#if defined(BOARD_JC3636K518)
+        if (const int delta = WorkDesk::readWheel()) {
+            if (currentView == VIEW_SESSIONS) WorkDesk::browseSessions(delta);
+            else navigateDesk(delta);
+        }
+#endif
         switch (currentView) {
             case VIEW_AQUARIUM:
+#if !defined(BOARD_JC3636K518)
                 Screens::aquariumUpdate(dt);
+#endif
                 break;
             case VIEW_SETTINGS:
                 Screens::settingsUpdate();
                 break;
             case VIEW_SPLASH:
                 break;
+#if defined(BOARD_JC3636K518)
+            case VIEW_SESSIONS:
+                WorkDesk::updateSessions(connected);
+                break;
+            case VIEW_TIMER:
+                WorkDesk::updateTimer(now);
+                break;
+            case VIEW_RESOURCES:
+                WorkDesk::updateResources(connected);
+                break;
+            case VIEW_WEATHER:
+                WorkDesk::updateWeather(connected);
+                break;
+            case VIEW_PORTS:
+                WorkDesk::updatePorts(connected);
+                break;
+#endif
         }
         uint32_t tView1 = micros();
 

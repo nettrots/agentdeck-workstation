@@ -15,6 +15,7 @@ Defines provided to the firmware:
 Falls back to "unknown"/0 when git is unavailable (CI tarball, exported source).
 """
 
+import os
 import subprocess
 import time
 
@@ -44,7 +45,7 @@ def _git_sha():
 
 
 sha = _git_sha()
-epoch = int(time.time())
+epoch = int(os.environ["SOURCE_DATE_EPOCH"]) if "SOURCE_DATE_EPOCH" in os.environ else int(time.time())
 
 env.Append(
     CPPDEFINES=[
