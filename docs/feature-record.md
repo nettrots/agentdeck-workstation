@@ -1,0 +1,22 @@
+# AgentDeck Workstation feature record
+
+| Feature | Status | Evidence |
+| --- | --- | --- |
+| Local Windows browser dashboard | Verified live | Checked the redesigned view in the browser with live rows, status counts, and the Active, Needs attention, and Finished filters. Includes agent filter, project search, and run history. |
+| Claude Code lifecycle feed | Installed | Added status-only hooks and checked all existing Claude hook groups against the backup. A fixture appeared in the dashboard and AgentDeck roster as working. |
+| GitHub Copilot CLI lifecycle feed | Installed | Added a separate user hook file. Orca’s existing Copilot hook file is present. A fixture appeared in both surfaces as needing attention. |
+| Live Orca sessions | Verified live | Read live Codex and Cursor sessions from Orca and verified the dashboard connection to AgentDeck. The model is shown when the source provides it. |
+| Open in Orca | Installed | Checked that a live Cursor row resolves to its exact terminal. For structured chats, the button targets the worktree. Opening a real terminal or worktree from the dashboard has not been exercised. |
+| Press and hold to open in Orca | Relay verified | A simulated knob press opened a live Cursor terminal and returned success. The same gesture opens the worktree for native chats. The physical long press has not been exercised. |
+| AgentDeck Wi-Fi link | Verified | The new firmware booted and registered directly with the Windows companion after the update. The knob reported five live roster entries, two working. |
+| Rotary navigation and horizontal swipes | Installed | Turn the wheel or tap the session card to browse. Swipe to change pages. Physical controls on this firmware update have not been retested. |
+| Agent sessions view | Installed as home | One large card shows project, agent, and color-coded status, with attention and working counts. Sessions are ordered by urgency. |
+| Round session ring | Included in firmware | Static, color-coded ticks show each session. The brighter, thicker tick follows the selection. The session card uses the same accent. |
+| PC resources | Included in firmware | CPU, memory, system-drive usage and free capacity are sampled on the local Windows PC. |
+| Weather | Configured for New York City on this PC | Current temperature and conditions, today's high and low, and precipitation chance in a round-screen layout. The handoff installer accepts a location. |
+| Local dev ports | Included in firmware | Tracks whether ports 3000, 5173, 8000, and 8080 are listening on the PC. |
+| 5- and 25-minute focus timer | Installed | Includes start, pause, reset, and completion indication. |
+| Round Wi-Fi and display settings | Installed | Centered Wi-Fi and bridge details, brightness, and reset and reboot buttons. Checked fit against the 360 × 360 circular area and verified the knob reconnected after the flash. |
+| Windows handoff kit | Ready | Includes setup files, onboarding instructions, pairing helper, and board-specific firmware. |
+
+The hook fixtures exercised the installed handlers and data path. A fresh session in each work agent is the live check for that agent’s hook loading. The dashboard and hook installer here target Windows-native Claude Code and Copilot CLI sessions. The browseable activity list is scoped to the current dashboard run.

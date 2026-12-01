@@ -1,0 +1,31 @@
+# AgentDeck Workstation for Windows
+
+AgentDeck Workstation shows live local Orca sessions, including Codex and Cursor, alongside Windows-native Claude Code and GitHub Copilot CLI activity. Search by project, filter by agent or status, and use **Open terminal** or **Open worktree** to jump into Orca. Model names appear when the source reports them.
+
+## Set up on another Windows PC
+
+1. Install Node.js 22 or newer and PowerShell 7. Extract this ZIP to a folder and open PowerShell there.
+2. Start the AgentDeck companion with `npx.cmd --yes --package @agentdeck/bridge@2.1.6 agentdeck daemon start --local`.
+3. Run `./Install-Workstation.ps1`. This adds read-only status hooks alongside existing Claude Code and Copilot CLI configuration for your Windows user. Keep Orca running to show its sessions in Workstation.
+4. Start the dashboard with `& "$env:LOCALAPPDATA\AgentDeckWorkstation\Start Workstation.cmd"` and open [AgentDeck Workstation](http://127.0.0.1:9251/). Keep that program running during your work session.
+5. Connect the knob with its USB data cable and run `./Pair-AgentDeck-Knob.ps1` once. The knob uses a 2.4 GHz Wi-Fi network that can reach the Windows PC. Open fresh Claude Code or Copilot CLI sessions after setup so their hooks load.
+
+The installer defaults to AgentDeck port `9120`. If your companion uses a different port, pass `-CompanionPort` to the installer and `-BridgePort` to the pairing helper with that port number.
+
+To enable weather, pass `-WeatherCity 'New York City' -WeatherLatitude 40.71 -WeatherLongitude -74.01` to the installer, substituting your city and coordinates. Restart Workstation after a location change. Forecasts use [Open-Meteo](https://open-meteo.com/en/docs).
+
+## Use the knob after the firmware update
+
+- On **Agent sessions**, turn the wheel or tap the card to browse projects. Each colored tick around the dial is a session, with the thicker tick marking your selection. Amber means attention, blue means working, and green means ready or finished.
+- Press and hold a card marked **Hold to open** to focus its Orca terminal, or **Hold for worktree** to open the worktree containing a native Orca chat. The Windows companion must be running. The dashboard can stay closed.
+- Swipe sideways to switch between Agent sessions, PC resources, Weather, Local dev ports, Focus timer, and Settings. The wheel switches pages when you are off Agent sessions.
+- **PC resources** shows Windows CPU, memory, and system-drive usage with remaining disk space. **Local dev ports** checks whether local TCP ports `3000`, `5173`, `8000`, and `8080` accept a connection.
+- **Weather** shows current conditions, temperature in Fahrenheit, today's high and low, and today's peak precipitation chance. It refreshes every 15 minutes when the service is reachable.
+- On the focus timer, tap **5 / 25 min** to choose a preset. Use **Start**, **Pause**, and **Reset** to control the timer.
+- Handle prompts and approvals in the coding agent. The knob receives the agent, project, reported model, state, and timing.
+
+## Files and recovery
+
+The included factory-format firmware image targets the Guition JC3636K518C rotary model. Keep it with this kit for reinstalls. The original Claude settings backup is in `%LOCALAPPDATA%\AgentDeckWorkstation\backups` on each PC where the installer runs. The browser’s recent activity is available while the Workstation process is running.
+
+[AgentDeck CLI guide](https://github.com/puritysb/AgentDeck/blob/master/docs/cli.md) · [Copilot CLI hooks](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/use-hooks) · [Orca hooks](https://orca.dev/docs/agents/hooks-memory)
