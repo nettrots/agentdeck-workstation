@@ -1,0 +1,10 @@
+.pio/
+node_modules/
+__pycache__/
+*.log
+*.tmp
+.env
+.env.*
+settings.json
+*.pem
+*.key
