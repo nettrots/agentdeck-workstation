@@ -18,5 +18,6 @@
 | 5- and 25-minute focus timer | Installed | Includes start, pause, reset, and completion indication. |
 | Round Wi-Fi and display settings | Installed | Centered Wi-Fi and bridge details, brightness, and reset and reboot buttons. Checked fit against the 360 × 360 circular area and verified the knob reconnected after the flash. |
 | Windows handoff kit | Ready | Includes setup files, onboarding instructions, pairing helper, and board-specific firmware. |
+| Six-screen visual refresh | Included in firmware | Larger Montserrat headings, a shared gradient background and page markers, color-coded live gauges, a countdown ring, and grouped settings. Animations run on page entry or metric updates. |
 
 The hook fixtures exercised the installed handlers and data path. A fresh session in each work agent is the live check for that agent’s hook loading. The dashboard and hook installer here target Windows-native Claude Code and Copilot CLI sessions. The browseable activity list is scoped to the current dashboard run.

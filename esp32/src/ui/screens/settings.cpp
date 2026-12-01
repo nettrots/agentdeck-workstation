@@ -7,6 +7,9 @@
 #include <cstdio>
 #include <cstring>
 #include <Arduino.h>
+#if defined(BOARD_JC3636K518)
+#include "work_desk_theme.h"
+#endif
 
 static lv_obj_t* screen = nullptr;
 static lv_obj_t* lblWifi = nullptr;
@@ -45,12 +48,18 @@ lv_obj_t* settingsCreate() {
     lv_obj_clear_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
 #endif
 #if defined(BOARD_JC3636K518)
-    // Place controls within the circle rather than the framebuffer corners.
     constexpr int sliderRowWidth = 208;
     constexpr int sliderWidth = 158;
-    constexpr int resetWidth = 176;
-    constexpr int rebootWidth = 154;
-    lv_obj_set_style_pad_all(screen, 0, 0);
+    constexpr int resetWidth = 128;
+    constexpr int rebootWidth = 96;
+    WorkDeskTheme::chrome(screen, "Settings", WorkDeskTheme::Rose, 5);
+    auto* networkPanel = lv_obj_create(screen);
+    lv_obj_remove_style_all(networkPanel);
+    lv_obj_set_clickable(networkPanel, false);
+    lv_obj_set_scrollable(networkPanel, false);
+    lv_obj_set_size(networkPanel, 222, 65);
+    lv_obj_align(networkPanel, LV_ALIGN_TOP_MID, 0, 85);
+    WorkDeskTheme::panel(networkPanel);
 #else
     const int sliderRowWidth = g_screenW - 40;
     const int sliderWidth = g_screenW - 100;
@@ -62,13 +71,11 @@ lv_obj_t* settingsCreate() {
     lv_obj_set_style_pad_left(screen, 20, 0);
     lv_obj_set_style_pad_right(screen, 20, 0);
     lv_obj_set_style_pad_row(screen, 10, 0);
-#endif
-
-    // Title
     lv_obj_t* title = lv_label_create(screen);
     lv_obj_set_style_text_color(title, lv_color_hex(Theme::HUDText), 0);
     lv_obj_set_style_text_font(title, &lv_font_montserrat_20, 0);
     lv_label_set_text(title, "Settings");
+#endif
 
     // --- Connection info ---
     lblWifi = lv_label_create(screen);
@@ -175,18 +182,28 @@ lv_obj_t* settingsCreate() {
     lv_label_set_text_fmt(lblVer, "AgentDeck Display v%s", FIRMWARE_VERSION);
 
 #if defined(BOARD_JC3636K518)
-    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 40);
-    lv_obj_align(lblWifi, LV_ALIGN_TOP_MID, 0, 78);
-    lv_obj_align(lblBridge, LV_ALIGN_TOP_MID, 0, 101);
-    lv_obj_align(lblBright, LV_ALIGN_TOP_MID, 0, 131);
-    lv_obj_align(sliderRow, LV_ALIGN_TOP_MID, 0, 153);
-    lv_obj_align(btnReset, LV_ALIGN_TOP_MID, 0, 197);
-    lv_obj_align(btnReboot, LV_ALIGN_TOP_MID, 0, 246);
-    lv_obj_align(lblVer, LV_ALIGN_TOP_MID, 0, 300);
+    lv_obj_align(lblWifi, LV_ALIGN_TOP_MID, 0, 96);
+    lv_obj_align(lblBridge, LV_ALIGN_TOP_MID, 0, 121);
+    lv_obj_align(lblBright, LV_ALIGN_TOP_MID, 0, 169);
+    lv_obj_align(sliderRow, LV_ALIGN_TOP_MID, 0, 191);
+    lv_obj_align(btnReset, LV_ALIGN_TOP_MID, -52, 235);
+    lv_obj_align(btnReboot, LV_ALIGN_TOP_MID, 68, 235);
+    lv_obj_align(lblVer, LV_ALIGN_TOP_MID, 0, 287);
+    lv_obj_set_style_text_font(lblBright, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_bg_color(slider, lv_color_hex(WorkDeskTheme::Violet), LV_PART_INDICATOR);
+    WorkDeskTheme::panel(btnReset, 0x9d607a);
+    lv_obj_set_style_bg_color(btnReset, lv_color_hex(0x432c48), 0);
+    WorkDeskTheme::panel(btnReboot);
+    lv_obj_set_style_bg_color(btnReset, lv_color_hex(0x62425b), LV_STATE_PRESSED);
+    lv_obj_set_style_bg_color(btnReboot, lv_color_hex(0x394b68), LV_STATE_PRESSED);
+    lv_label_set_text_static(lblReset, "Reset Wi-Fi");
+    lv_obj_set_style_text_color(lblReset, lv_color_hex(WorkDeskTheme::Rose), 0);
 
     lv_obj_t* const connectionLabels[] = {lblWifi, lblBridge};
     for (auto* label : connectionLabels) {
-        lv_obj_set_width(label, 218);
+        lv_obj_set_width(label, 202);
+        lv_obj_set_style_text_font(label, &lv_font_montserrat_14, 0);
+        lv_obj_set_style_text_color(label, lv_color_hex(WorkDeskTheme::Muted), 0);
         lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
         lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
     }

@@ -1,5 +1,6 @@
 #if defined(BOARD_JC3636K518)
 #include "work_desk.h"
+#include "work_desk_theme.h"
 #include <Arduino.h>
 #include <esp_random.h>
 #include "../../../boards/board_config.h"
@@ -11,6 +12,7 @@ WorkstationTelemetry g_workstationTelemetry{};
 
 namespace WorkDesk {
 namespace {
+using namespace WorkDeskTheme;
 lv_obj_t* connection;
 lv_obj_t* totals;
 lv_obj_t* sessionCard;
@@ -20,7 +22,7 @@ lv_obj_t* sessionModel;
 lv_obj_t* position;
 lv_obj_t* statusRing[10];
 lv_obj_t* cardAccent;
-constexpr uint32_t statusColors[] = {0xffbd82, 0x72cdff, 0x8dddbd};
+constexpr uint32_t statusColors[] = {Amber, Sky, Teal};
 char selectedId[32];
 char pressedId[32];
 char openSessionId[32];
@@ -34,11 +36,13 @@ int browseDelta;
 lv_obj_t* clockLabel;
 lv_obj_t* timerNote;
 lv_obj_t* startLabel;
+lv_obj_t* timerArc;
 uint32_t timerLength = 25 * 60 * 1000;
 uint32_t remaining = timerLength;
 uint32_t startMs;
 bool running;
 lv_obj_t* resourceLabels[3];
+lv_obj_t* resourceValues[3];
 lv_obj_t* resourceBars[3];
 lv_obj_t* resourceNote;
 lv_obj_t* weatherCity;
@@ -50,6 +54,7 @@ lv_obj_t* portLights[4];
 lv_obj_t* portStates[4];
 lv_obj_t* portsNote;
 constexpr const char* resourceNames[] = {"CPU", "Memory", "System drive"};
+constexpr uint32_t resourceColors[] = {Sky, Violet, Teal};
 constexpr const char* portNumbers[] = {"3000", "5173", "8000", "8080"};
 
 struct Channel {
@@ -76,15 +81,9 @@ void IRAM_ATTR onWheelEdge(void* argument) {
     }
 }
 
-lv_obj_t* screen(const char* title) {
+lv_obj_t* screen(const char* title, uint32_t accent, int page) {
     auto* root = lv_obj_create(nullptr);
-    lv_obj_set_style_bg_color(root, lv_color_hex(0x101923), 0);
-    lv_obj_set_style_text_color(root, lv_color_hex(0xeef4ff), 0);
-    lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
-    auto* heading = lv_label_create(root);
-    lv_label_set_text_static(heading, title);
-    lv_obj_set_style_text_font(heading, &lv_font_montserrat_20, 0);
-    lv_obj_align(heading, LV_ALIGN_TOP_MID, 0, 42);
+    chrome(root, title, accent, page);
     return root;
 }
 
@@ -130,13 +129,7 @@ lv_obj_t* panel(lv_obj_t* root, int width, int height, int y) {
     lv_obj_remove_style_all(box);
     lv_obj_set_size(box, width, height);
     lv_obj_align(box, LV_ALIGN_TOP_MID, 0, y);
-    lv_obj_set_style_radius(box, 15, 0);
-    lv_obj_set_style_bg_color(box, lv_color_hex(0x1b2a3c), 0);
-    lv_obj_set_style_bg_grad_color(box, lv_color_hex(0x14202e), 0);
-    lv_obj_set_style_bg_grad_dir(box, LV_GRAD_DIR_VER, 0);
-    lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(box, 1, 0);
-    lv_obj_set_style_border_color(box, lv_color_hex(0x2e455c), 0);
+    WorkDeskTheme::panel(box);
     lv_obj_set_clickable(box, false);
     lv_obj_set_scrollable(box, false);
     return box;
@@ -144,7 +137,7 @@ lv_obj_t* panel(lv_obj_t* root, int width, int height, int y) {
 
 lv_obj_t* footer(lv_obj_t* root) {
     auto* label = centered(root, 277, 218);
-    lv_obj_set_style_text_color(label, lv_color_hex(0x9eafc4), 0);
+    lv_obj_set_style_text_color(label, lv_color_hex(Muted), 0);
     return label;
 }
 
@@ -192,9 +185,12 @@ const char* agentLabel(const char* kind) {
     return *kind ? kind : "Agent";
 }
 
-lv_obj_t* button(lv_obj_t* root, int x, int y, const char* text, lv_event_cb_t cb) {
+lv_obj_t* button(lv_obj_t* root, int x, int y, int width, const char* text, lv_event_cb_t cb) {
     auto* control = lv_button_create(root);
-    lv_obj_set_size(control, 78, 40);
+    lv_obj_set_size(control, width, 35);
+    WorkDeskTheme::panel(control, 0x5b5188);
+    lv_obj_set_style_bg_color(control, lv_color_hex(0x384267), LV_STATE_PRESSED);
+    lv_obj_set_style_text_color(control, lv_color_hex(Ink), 0);
     lv_obj_align(control, LV_ALIGN_CENTER, x, y);
     lv_obj_add_event_cb(control, cb, LV_EVENT_CLICKED, nullptr);
     auto* label = lv_label_create(control);
@@ -239,7 +235,7 @@ int readWheel() {
 }
 
 lv_obj_t* createSessions() {
-    auto* root = screen("Agent sessions");
+    auto* root = screen("Agent sessions", Teal, 0);
     // Each tick follows the same clockwise order as the rotary selector.
     for (int i = 0; i < 10; ++i) {
         auto* tick = lv_arc_create(root);
@@ -258,16 +254,14 @@ lv_obj_t* createSessions() {
         lv_obj_set_style_arc_color(tick, lv_color_hex(0x263b4d), LV_PART_MAIN);
     }
     connection = centered(root, 73, 216);
-    lv_obj_set_style_text_color(connection, lv_color_hex(0x9eafc4), 0);
-    totals = centered(root, 103, 238);
+    lv_obj_set_style_text_font(connection, &lv_font_montserrat_12, 0);
+    totals = centered(root, 106, 238);
     lv_obj_set_style_text_font(totals, &lv_font_montserrat_18, 0);
     sessionCard = lv_button_create(root);
-    lv_obj_set_size(sessionCard, 238, 112);
-    lv_obj_align(sessionCard, LV_ALIGN_TOP_MID, 0, 139);
-    lv_obj_set_style_bg_color(sessionCard, lv_color_hex(0x213144), 0);
-    lv_obj_set_style_border_width(sessionCard, 1, 0);
-    lv_obj_set_style_border_color(sessionCard, lv_color_hex(0x45617d), 0);
-    lv_obj_set_style_radius(sessionCard, 15, 0);
+    lv_obj_set_size(sessionCard, 238, 110);
+    lv_obj_align(sessionCard, LV_ALIGN_TOP_MID, 0, 138);
+    WorkDeskTheme::panel(sessionCard);
+    lv_obj_set_style_bg_color(sessionCard, lv_color_hex(0x32455e), LV_STATE_PRESSED);
     lv_obj_add_flag(sessionCard, LV_OBJ_FLAG_GESTURE_BUBBLE);
     lv_obj_add_event_cb(sessionCard, [](lv_event_t*) { browseSessions(1); }, LV_EVENT_SHORT_CLICKED, nullptr);
     lv_obj_add_event_cb(sessionCard, [](lv_event_t*) {
@@ -275,24 +269,25 @@ lv_obj_t* createSessions() {
     }, LV_EVENT_PRESSED, nullptr);
     lv_obj_add_event_cb(sessionCard, [](lv_event_t*) { pressedId[0] = '\0'; }, LV_EVENT_GESTURE, nullptr);
     lv_obj_add_event_cb(sessionCard, openSelected, LV_EVENT_LONG_PRESSED, nullptr);
-    lv_obj_set_style_bg_grad_color(sessionCard, lv_color_hex(0x111c29), 0);
-    lv_obj_set_style_bg_grad_dir(sessionCard, LV_GRAD_DIR_VER, 0);
     cardAccent = lv_obj_create(sessionCard);
     lv_obj_remove_style_all(cardAccent);
     lv_obj_set_clickable(cardAccent, false);
     lv_obj_set_scrollable(cardAccent, false);
     lv_obj_set_size(cardAccent, 3, 56);
-    lv_obj_align(cardAccent, LV_ALIGN_LEFT_MID, -5, 0);
+    lv_obj_align(cardAccent, LV_ALIGN_LEFT_MID, 8, 0);
     lv_obj_set_style_radius(cardAccent, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_opa(cardAccent, LV_OPA_COVER, 0);
-    sessionStatus = centered(sessionCard, 8, 216);
-    lv_obj_set_style_text_font(sessionStatus, &lv_font_montserrat_18, 0);
-    sessionProject = centered(sessionCard, 41, 210);
-    sessionModel = centered(sessionCard, 68, 208);
-    lv_obj_set_style_text_color(sessionModel, lv_color_hex(0xadbed4), 0);
+    sessionStatus = centered(sessionCard, 16, 216);
+    lv_obj_set_style_text_font(sessionStatus, &lv_font_montserrat_14, 0);
+    sessionProject = centered(sessionCard, 41, 206);
+    lv_obj_set_style_text_font(sessionProject, &lv_font_montserrat_20, 0);
+    sessionModel = centered(sessionCard, 76, 206);
+    lv_obj_set_style_text_color(sessionModel, lv_color_hex(Muted), 0);
     position = centered(root, 265, 212);
-    lv_obj_set_style_text_color(position, lv_color_hex(0xadbed4), 0);
-    lv_label_set_text_static(centered(root, 288, 190), "Swipe for more screens");
+    lv_obj_set_style_text_color(position, lv_color_hex(Ink), 0);
+    auto* swipeHint = centered(root, 289, 190);
+    setTextColor(swipeHint, Muted);
+    lv_label_set_text_static(swipeHint, "Swipe for more screens");
     return root;
 }
 
@@ -358,7 +353,8 @@ void updateSessions(bool connected) {
         showOpenFeedback("No reply from Orca", now);
     }
     char text[52];
-    setLabel(connection, connected ? "AgentDeck connected" : "AgentDeck offline");
+    setLabel(connection, connected ? "CONNECTED" : "OFFLINE");
+    setTextColor(connection, connected ? Teal : Amber);
     snprintf(text, sizeof(text), "%u waiting   %u working", connected ? waiting : 0, connected ? working : 0);
     setLabel(totals, text);
     setLabel(sessionStatus, connected ? status : "Waiting for connection");
@@ -381,27 +377,47 @@ void updateSessions(bool connected) {
 }
 
 lv_obj_t* createTimer() {
-    auto* root = screen("Focus timer");
-    clockLabel = centered(root, 110);
-    lv_obj_set_style_text_font(clockLabel, &lv_font_montserrat_20, 0);
-    timerNote = centered(root, 148);
-    startLabel = button(root, -45, 35, "Start", toggleTimer);
-    button(root, 45, 35, "Reset", resetTimer);
-    button(root, 0, 93, "5 / 25 min", changeLength);
+    auto* root = screen("Focus timer", Violet, 4);
+    timerArc = lv_arc_create(root);
+    lv_obj_remove_style_all(timerArc);
+    lv_obj_set_clickable(timerArc, false);
+    lv_obj_set_size(timerArc, 170, 170);
+    lv_obj_align(timerArc, LV_ALIGN_TOP_MID, 0, 75);
+    lv_arc_set_rotation(timerArc, 141);
+    lv_arc_set_bg_angles(timerArc, 0, 258);
+    lv_arc_set_range(timerArc, 0, 1500);
+    lv_obj_set_style_arc_width(timerArc, 6, LV_PART_MAIN);
+    lv_obj_set_style_arc_width(timerArc, 6, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_rounded(timerArc, true, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_color(timerArc, lv_color_hex(0x3d4160), LV_PART_MAIN);
+    lv_obj_set_style_arc_color(timerArc, lv_color_hex(Violet), LV_PART_INDICATOR);
+    clockLabel = centered(root, 120, 180);
+    lv_obj_set_style_text_font(clockLabel, &lv_font_montserrat_40, 0);
+    timerNote = centered(root, 169, 150);
+    setTextColor(timerNote, Muted);
+    startLabel = button(root, -46, 49, 82, "Start", toggleTimer);
+    button(root, 46, 49, 82, "Reset", resetTimer);
+    button(root, 0, 94, 126, "5 / 25 min", changeLength);
     return root;
 }
 
 lv_obj_t* createResources() {
-    auto* root = screen("PC resources");
+    auto* root = screen("PC resources", Sky, 1);
     for (int i = 0; i < 3; ++i) {
-        auto* box = panel(root, 218, 51, 89 + 58 * i);
-        resourceLabels[i] = centered(box, 6, 186);
+        auto* box = panel(root, 218, 54, 83 + 62 * i);
+        resourceLabels[i] = lv_label_create(box);
+        lv_label_set_text_static(resourceLabels[i], resourceNames[i]);
+        lv_obj_align(resourceLabels[i], LV_ALIGN_TOP_LEFT, 15, 9);
+        resourceValues[i] = lv_label_create(box);
+        lv_obj_set_style_text_font(resourceValues[i], &lv_font_montserrat_18, 0);
+        lv_obj_align(resourceValues[i], LV_ALIGN_TOP_RIGHT, -15, 7);
         auto* bar = lv_bar_create(box);
         resourceBars[i] = bar;
-        lv_obj_set_size(bar, 164, 6);
+        lv_obj_set_size(bar, 188, 5);
         lv_obj_align(bar, LV_ALIGN_BOTTOM_MID, 0, -8);
-        lv_obj_set_style_bg_color(bar, lv_color_hex(0x314459), LV_PART_MAIN);
-        lv_obj_set_style_bg_color(bar, lv_color_hex(0x72cdff), LV_PART_INDICATOR);
+        lv_obj_set_style_bg_color(bar, lv_color_hex(0x3b4967), LV_PART_MAIN);
+        lv_obj_set_style_bg_color(bar, lv_color_hex(resourceColors[i]), LV_PART_INDICATOR);
+        lv_obj_set_style_anim_duration(bar, 150, LV_PART_MAIN);
     }
     resourceNote = footer(root);
     return root;
@@ -410,15 +426,17 @@ lv_obj_t* createResources() {
 void updateResources(bool connected) {
     const auto data = recentTelemetry(connected);
     const int values[] = {data.cpu, data.memory, data.disk};
+    static int previous[] = {-2, -2, -2};
     char text[48];
     for (int i = 0; i < 3; ++i) {
         const int value = data.sampledAt ? values[i] : -1;
-        if (value >= 0 && value <= 100) snprintf(text, sizeof(text), "%s  %d%%", resourceNames[i], value);
-        else snprintf(text, sizeof(text), "%s  --", resourceNames[i]);
-        setLabel(resourceLabels[i], text);
-        const int barValue = constrain(value, 0, 100);
-        if (lv_bar_get_value(resourceBars[i]) != barValue) lv_bar_set_value(resourceBars[i], barValue, LV_ANIM_OFF);
-        setTextColor(resourceLabels[i], value >= 85 ? 0xffbd82 : 0xeef4ff);
+        if (value == previous[i]) continue;
+        if (value >= 0 && value <= 100) snprintf(text, sizeof(text), "%d%%", value);
+        else snprintf(text, sizeof(text), "--");
+        setLabel(resourceValues[i], text);
+        lv_bar_set_value(resourceBars[i], constrain(value, 0, 100), value < 0 ? LV_ANIM_OFF : LV_ANIM_ON);
+        setTextColor(resourceValues[i], value >= 85 ? Amber : resourceColors[i]);
+        previous[i] = value;
     }
     if (data.sampledAt && data.freeGiB >= 0) snprintf(text, sizeof(text), "%d GiB free on system drive", data.freeGiB);
     else snprintf(text, sizeof(text), "%s", data.sampledAt ? "Disk data unavailable" : "Waiting for Windows data");
@@ -426,13 +444,17 @@ void updateResources(bool connected) {
 }
 
 lv_obj_t* createWeather() {
-    auto* root = screen("Weather");
-    weatherCity = centered(root, 76, 198);
-    auto* box = panel(root, 220, 145, 106);
-    weatherTemp = centered(box, 20, 194);
-    lv_obj_set_style_text_font(weatherTemp, &lv_font_montserrat_20, 0);
-    weatherDescription = centered(box, 58, 190);
-    weatherRange = centered(box, 100, 204);
+    auto* root = screen("Weather", Amber, 2);
+    weatherCity = centered(root, 77, 198);
+    setTextColor(weatherCity, Amber);
+    auto* box = panel(root, 222, 149, 104);
+    auto* divider = shape(box, 142, 1, 0x465674);
+    lv_obj_align(divider, LV_ALIGN_TOP_MID, 0, 102);
+    weatherTemp = centered(box, 14, 194);
+    lv_obj_set_style_text_font(weatherTemp, &lv_font_montserrat_40, 0);
+    weatherDescription = centered(box, 72, 190);
+    weatherRange = centered(box, 116, 204);
+    setTextColor(weatherRange, Muted);
     weatherNote = footer(root);
     return root;
 }
@@ -457,22 +479,22 @@ void updateWeather(bool connected) {
 }
 
 lv_obj_t* createPorts() {
-    auto* root = screen("Local dev ports");
-    auto* box = panel(root, 222, 162, 95);
+    auto* root = screen("Dev ports", Teal, 3);
+    auto* box = panel(root, 222, 170, 88);
     for (int i = 0; i < 4; ++i) {
         auto* port = lv_label_create(box);
         lv_label_set_text_static(port, portNumbers[i]);
-        lv_obj_align(port, LV_ALIGN_TOP_LEFT, 37, 16 + 37 * i);
-        auto* light = lv_obj_create(box);
+        lv_obj_set_style_text_font(port, &lv_font_montserrat_18, 0);
+        lv_obj_align(port, LV_ALIGN_TOP_LEFT, 36, 15 + 40 * i);
+        auto* light = shape(box, 8, 8, Muted);
         portLights[i] = light;
-        lv_obj_remove_style_all(light);
-        lv_obj_set_clickable(light, false);
-        lv_obj_set_size(light, 7, 7);
-        lv_obj_set_style_radius(light, LV_RADIUS_CIRCLE, 0);
-        lv_obj_set_style_bg_opa(light, LV_OPA_COVER, 0);
-        lv_obj_align(light, LV_ALIGN_TOP_LEFT, 17, 22 + 37 * i);
+        lv_obj_align(light, LV_ALIGN_TOP_LEFT, 17, 22 + 40 * i);
         portStates[i] = lv_label_create(box);
-        lv_obj_align(portStates[i], LV_ALIGN_TOP_RIGHT, -18, 16 + 37 * i);
+        lv_obj_align(portStates[i], LV_ALIGN_TOP_RIGHT, -18, 17 + 40 * i);
+        if (i < 3) {
+            auto* divider = shape(box, 190, 1, 0x384765);
+            lv_obj_align(divider, LV_ALIGN_TOP_MID, 0, 44 + 40 * i);
+        }
     }
     portsNote = footer(root);
     return root;
@@ -496,10 +518,13 @@ void updateTimer(uint32_t now) {
     const uint32_t elapsed = running ? now - startMs : 0;
     if (running && elapsed >= remaining) { running = false; remaining = 0; }
     const uint32_t seconds = remaining > elapsed ? (remaining - elapsed + 999) / 1000 : 0;
+    const int progress = seconds * 1500 / (timerLength / 1000);
+    if (lv_arc_get_value(timerArc) != progress) lv_arc_set_value(timerArc, progress);
     char time[16];
     snprintf(time, sizeof(time), "%02lu:%02lu", (unsigned long)(seconds / 60), (unsigned long)(seconds % 60));
     if (strcmp(lv_label_get_text(clockLabel), time)) lv_label_set_text(clockLabel, time);
-    const char* note = !remaining ? "Time is up" : running ? "Focus session running" : "Ready to focus";
+    const char* note = !remaining ? "Time is up" : running ? "Focusing" : seconds == timerLength / 1000 ? "Ready to focus" : "Paused";
+    setTextColor(timerNote, !remaining ? Teal : Muted);
     const char* action = running ? "Pause" : "Start";
     if (strcmp(lv_label_get_text(timerNote), note)) lv_label_set_text_static(timerNote, note);
     if (strcmp(lv_label_get_text(startLabel), action)) lv_label_set_text_static(startLabel, action);

@@ -18,10 +18,10 @@ To enable weather, pass `-WeatherCity 'New York City' -WeatherLatitude 40.71 -We
 
 - On **Agent sessions**, turn the wheel or tap the card to browse projects. Each colored tick around the dial is a session, with the thicker tick marking your selection. Amber means attention, blue means working, and green means ready or finished.
 - Press and hold a card marked **Hold to open** to focus its Orca terminal, or **Hold for worktree** to open the worktree containing a native Orca chat. The Windows companion must be running. The dashboard can stay closed.
-- Swipe sideways to switch between Agent sessions, PC resources, Weather, Local dev ports, Focus timer, and Settings. The wheel switches pages when you are off Agent sessions.
+- Swipe sideways to switch between Agent sessions, PC resources, Weather, Dev ports, Focus timer, and Settings. The highlighted marker at the bottom shows your place. The wheel switches pages when you are off Agent sessions.
 - **PC resources** shows Windows CPU, memory, and system-drive usage with remaining disk space. **Local dev ports** checks whether local TCP ports `3000`, `5173`, `8000`, and `8080` accept a connection.
 - **Weather** shows current conditions, temperature in Fahrenheit, today's high and low, and today's peak precipitation chance. It refreshes every 15 minutes when the service is reachable.
-- On the focus timer, tap **5 / 25 min** to choose a preset. Use **Start**, **Pause**, and **Reset** to control the timer.
+- On the focus timer, tap **5 / 25 min** to choose a preset. Use **Start**, **Pause**, and **Reset** to control the timer. The ring tracks the time remaining.
 - Handle prompts and approvals in the coding agent. The knob receives the agent, project, reported model, state, and timing.
 
 ## Files and recovery

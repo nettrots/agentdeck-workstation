@@ -37,6 +37,10 @@
 #define LV_FONT_MONTSERRAT_16 1
 #define LV_FONT_MONTSERRAT_18 1
 #define LV_FONT_MONTSERRAT_20 1
+#if defined(BOARD_JC3636K518)
+#define LV_FONT_MONTSERRAT_24 1
+#define LV_FONT_MONTSERRAT_40 1
+#endif
 #define LV_FONT_DEFAULT &lv_font_montserrat_14
 /* font_noto_kr_16 (IPS10): full 가-힣 at 16px puts glyph bitmap offsets past
  * the 20-bit small-format limit — LARGE widens the offset fields. */
