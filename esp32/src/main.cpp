@@ -352,7 +352,11 @@ static void networkTask(void* param) {
         Net::pumpOutbound();
 
         // Update combined connection status (serial OR wifi)
+#if defined(BOARD_JC3636K518)
+        bool conn = Net::serialBridgeConnected() || Net::wsConnected();
+#else
         bool conn = Net::serialConnected() || Net::wsConnected();
+#endif
         lockState();
         g_state.wsConnected = conn;
         unlockState();
@@ -386,7 +390,7 @@ static void networkTask(void* param) {
                 }
             }
         }
-#elif !defined(BOARD_IPS10) && !defined(BOARD_JC3636K518)
+#elif !defined(BOARD_IPS10)
         // Serial-primary WiFi radio parking (TTGO, TRMNL 7.5", and every other board
         // except TC001/LED8X32 above and IPS10 which parks via its own block).
         // When the daemon is actively driving this board over USB serial, serial
@@ -406,7 +410,11 @@ static void networkTask(void* param) {
             static uint32_t serialStableSince = 0;
             const uint32_t nowMs = millis();
             RadioPark::Input park;
+#if defined(BOARD_JC3636K518)
+            park.serialPrimary = Net::serialBridgeConnected();
+#else
             park.serialPrimary = Net::serialConnected();
+#endif
             park.parked = Net::wifiRadioParked();
             if (park.serialPrimary) {
                 if (serialStableSince == 0) serialStableSince = nowMs;
@@ -763,7 +771,11 @@ static void uiTask(void* param) {
 
         lockState();
         g_state.applyPendingSessionClear(now);
+#if defined(BOARD_JC3636K518)
+        bool connected = g_state.wsConnected;
+#else
         bool connected = g_state.wsConnected || Net::serialConnected();
+#endif
         unlockState();
 
         bool ringDark = false;

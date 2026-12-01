@@ -8,6 +8,7 @@
 #include "../util/ota_capability.h"
 #include "../util/reset_reason.h"
 #if defined(BOARD_JC3636K518)
+#include <atomic>
 #include "../../boards/board_config.h"
 #endif
 #if defined(BOARD_T_EMBED)
@@ -50,6 +51,9 @@ static int serialBufPos = 0;
 
 // Connection tracking: consider "connected" if we got JSON within timeout
 static constexpr uint32_t SERIAL_TIMEOUT_MS = 30000;  // USB host updates can be bursty during daemon startup
+#if defined(BOARD_JC3636K518)
+static std::atomic<uint32_t> lastSerialBridgeMs{0};
+#endif
 static uint32_t lastSerialJsonMs = 0;
 static bool hasReceivedJson = false;
 
@@ -290,6 +294,9 @@ void serialInit() {
     serialBufPos = 0;
     hasReceivedJson = false;
     deviceInfoSent = false;
+#if defined(BOARD_JC3636K518)
+    lastSerialBridgeMs.store(0, std::memory_order_relaxed);
+#endif
     Serial.println("[Serial] JSON listener ready");
 }
 
@@ -316,6 +323,12 @@ void serialLoop() {
                     // if it came from nowhere.
                     uint32_t nowMs = millis();
                     lastSerialJsonMs = nowMs;
+#if defined(BOARD_JC3636K518)
+                    if (strstr(serialBuf, "\"type\":\"keepalive\"") || strstr(serialBuf, "\"type\":\"state_update\"") ||
+                        strstr(serialBuf, "\"type\":\"sessions_list\"")) {
+                        lastSerialBridgeMs.store(nowMs, std::memory_order_relaxed);
+                    }
+#endif
                     const bool firstContact = !hasReceivedJson;
                     hasReceivedJson = true;
                     Protocol::parseMessage(serialBuf, serialBufPos);
@@ -387,5 +400,12 @@ static void sendHeartbeatAck() {
 bool serialConnected() {
     return hasReceivedJson && (millis() - lastSerialJsonMs < SERIAL_TIMEOUT_MS);
 }
+
+#if defined(BOARD_JC3636K518)
+bool serialBridgeConnected() {
+    const auto last = lastSerialBridgeMs.load(std::memory_order_relaxed);
+    return last && millis() - last < SERIAL_TIMEOUT_MS;
+}
+#endif
 
 }  // namespace Net

@@ -7,6 +7,7 @@
 #include <time.h>
 #include "../../../boards/board_config.h"
 #include "../../net/ws_client.h"
+#include "../../net/serial_client.h"
 #include "../../state/agent_state.h"
 #include "../../state/workstation_telemetry.h"
 
@@ -247,7 +248,7 @@ void showOpenFeedback(const char* message, uint32_t now) {
 void openSelected(lv_event_t*) {
     if (openPending || !openKind || browseDelta || strcmp(pressedId, selectedId) ||
         lv_screen_active() != lv_obj_get_screen(sessionCard)) return;
-    if (!Net::wsConnected()) {
+    if (!Net::serialBridgeConnected() && !Net::wsConnected()) {
         showOpenFeedback("AgentDeck offline", millis());
         return;
     }
@@ -565,7 +566,7 @@ void updateSessions(bool connected) {
         showOpenFeedback("No reply from Orca", now);
     }
     char text[52];
-    setLabel(connection, connected ? "CONNECTED" : "OFFLINE");
+    setLabel(connection, connected ? (Net::serialBridgeConnected() ? "USB CONNECTED" : "WI-FI CONNECTED") : "OFFLINE");
     setTextColor(connection, connected ? Teal : Amber);
     snprintf(text, sizeof(text), "%u waiting   %u working", connected ? waiting : 0, connected ? working : 0);
     setLabel(totals, text);

@@ -20,6 +20,11 @@ void serialLoop();
  */
 bool serialConnected();
 
+#if defined(BOARD_JC3636K518)
+/** The USB companion is streaming data. Pairing and diagnostic probes do not count. */
+bool serialBridgeConnected();
+#endif
+
 /**
  * Write one newline-terminated protocol JSON line to Serial, intact.
  * On native-USB (HWCDC) boards the driver can drop a whole 64-byte hardware

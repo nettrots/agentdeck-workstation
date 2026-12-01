@@ -49,7 +49,11 @@ foreach ($event in $copilotEvents.Keys) {
     $copilot.hooks[$event] = @(@{type='command';powershell=$command;timeoutSec=3})
 }
 
-foreach ($file in @('server.cjs','orca.cjs','hook.cjs','dashboard.html','telemetry.cjs')) {
+$npm = (Get-Command npm.cmd).Source
+& $npm install --prefix $app --no-fund --no-audit --save-exact serialport@13.0.0
+if ($LASTEXITCODE) { throw 'Could not install the Windows USB driver package.' }
+
+foreach ($file in @('server.cjs','orca.cjs','hook.cjs','dashboard.html','telemetry.cjs','usb.cjs')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $app
 }
 $settingsFile = Join-Path $app 'settings.json'
@@ -63,5 +67,5 @@ if ((Test-Path -LiteralPath $claudeFile) -and !(Test-Path -LiteralPath (Join-Pat
 }
 Write-JsonFile $claudeFile $claude
 Write-JsonFile $copilotFile $copilot
-[IO.File]::WriteAllText((Join-Path $app 'Start Workstation.cmd'), "@echo off`r`n`"$node`" `"%~dp0server.cjs`"`r`n")
+[IO.File]::WriteAllText((Join-Path $app 'Start Workstation.cmd'), "@echo off`r`n`"$node`" `"%~dp0server.cjs`" %*`r`n")
 Write-Output "Installed Claude and Copilot hooks for this Windows user. Dashboard http://127.0.0.1:$DashboardPort"

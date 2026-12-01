@@ -16,6 +16,7 @@ const actionNonce = randomUUID();
 const orca = orcaClient(config.orcaPath);
 const screen = fs.readFileSync(path.join(__dirname, 'dashboard.html'));
 const telemetry = workstationTelemetry(config.weather, publish);
+const usb = process.argv[2]?.toUpperCase() === 'USB' ? require('./usb.cjs').usbLink(publish, openFromKnob) : undefined;
 const labels = { claude: 'Claude', copilot: 'Copilot' };
 const wireStates = { ready: 'idle', working: 'processing', waiting: 'awaiting_permission', done: 'idle', error: 'idle' };
 const ranks = { waiting: 0, error: 1, working: 2, ready: 3, done: 4 };
@@ -45,7 +46,8 @@ function knobRows() {
 }
 
 function publish() {
-  if (!acknowledged || socket?.readyState !== WebSocket.OPEN) return;
+  const wifi = acknowledged && socket?.readyState === WebSocket.OPEN;
+  if (!wifi && !usb?.ready()) return;
   const rows = knobRows().map(row => ({
     id: row.id, alive: true, controllable: false, answerable: false,
     agentType: row.agent === 'claude' ? 'claude-code' : row.agent === 'copilot' ? 'github-copilot' :
@@ -61,7 +63,8 @@ function publish() {
   }));
   const metrics = telemetry.row();
   if (metrics) rows.push(metrics);
-  socket.send(JSON.stringify({ type: 'relay_sessions', sessions: rows }));
+  if (wifi) socket.send(JSON.stringify({ type: 'relay_sessions', sessions: rows }));
+  usb?.publish(rows);
 }
 
 async function openFromKnob(message) {
@@ -176,7 +179,7 @@ const server = http.createServer(async (req, res) => {
     return res.end(screen);
   }
   if (req.method === 'GET' && req.url === '/status') {
-    return respond(res, 200, { relay: acknowledged, orca: orcaStatus, companionPort: config.companionPort,
+    return respond(res, 200, { relay: acknowledged, usb: usb?.status(), orca: orcaStatus, companionPort: config.companionPort,
       sessions: snapshot().map(({ target, ...display }) => display), activity, actionNonce });
   }
   if (req.method === 'POST' && req.url?.startsWith('/open/')) {

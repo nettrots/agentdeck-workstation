@@ -9,6 +9,7 @@
 #include <Arduino.h>
 #if defined(BOARD_JC3636K518)
 #include "work_desk_theme.h"
+#include "../../net/serial_client.h"
 #endif
 
 static lv_obj_t* screen = nullptr;
@@ -224,6 +225,11 @@ void settingsUpdate() {
     if (std::strcmp(lv_label_get_text(lblWifi), buf) != 0) lv_label_set_text(lblWifi, buf);
 
     lockState();
+#if defined(BOARD_JC3636K518)
+    if (Net::serialBridgeConnected()) {
+        snprintf(buf, sizeof(buf), "Bridge: USB-C");
+    } else
+#endif
     if (g_state.wsConnected) {
         if (g_state.bridgeIp[0]) {
             snprintf(buf, sizeof(buf), "Bridge: %s:%d", g_state.bridgeIp, g_state.bridgePort);

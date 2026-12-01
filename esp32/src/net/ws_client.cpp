@@ -1029,7 +1029,11 @@ void pumpOutbound() {
         outboxHead = (outboxHead + 1) % OUTBOX_MAX;
         outboxCount--;
         xSemaphoreGive(outboxMutex);
-        if (connected) ws.sendTXT(line);
+        bool preferSerial = false;
+#if defined(BOARD_JC3636K518)
+        preferSerial = Net::serialBridgeConnected();
+#endif
+        if (connected && !preferSerial) ws.sendTXT(line);
         else Net::serialWriteJsonLine(line);  // serial bridge consumes line-delimited JSON
     }
 

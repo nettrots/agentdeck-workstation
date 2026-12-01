@@ -5,10 +5,31 @@ AgentDeck Workstation shows live local Orca sessions, including Codex and Cursor
 ## Set up on another Windows PC
 
 1. Install Node.js 22 or newer and PowerShell 7. Extract this ZIP to a folder and open PowerShell there.
-2. Start the AgentDeck companion with `npx.cmd --yes --package @agentdeck/bridge@2.1.6 agentdeck daemon start --local`.
-3. Run `./Install-Workstation.ps1`. This adds read-only status hooks alongside existing Claude Code and Copilot CLI configuration for your Windows user. Keep Orca running to show its sessions in Workstation.
-4. Start the dashboard with `& "$env:LOCALAPPDATA\AgentDeckWorkstation\Start Workstation.cmd"` and open [AgentDeck Workstation](http://127.0.0.1:9251/). Keep that program running during your work session.
-5. Connect the knob with its USB data cable and run `./Pair-AgentDeck-Knob.ps1` once. The knob uses a 2.4 GHz Wi-Fi network that can reach the Windows PC. Open fresh Claude Code or Copilot CLI sessions after setup so their hooks load.
+2. Choose a connection mode and start AgentDeck as shown below.
+3. Run `./Install-Workstation.ps1`. This adds status hooks alongside existing Claude Code and Copilot CLI configuration for your Windows user. Open fresh Claude Code or Copilot CLI sessions so their hooks load. Keep Orca running to show its sessions.
+4. Start Workstation using the command in your connection mode below. Keep it running during your work session. The [dashboard](http://127.0.0.1:9251/) is optional.
+
+### USB-C desk setup
+
+Plug the knob directly into the PC with a USB-C data cable. Start AgentDeck in USB mode:
+
+```powershell
+npx.cmd --yes --package @agentdeck/bridge@2.1.6 agentdeck daemon start --loopback
+```
+
+Start Workstation with `& "$env:LOCALAPPDATA\AgentDeckWorkstation\Start Workstation.cmd" USB`. The cable supplies power and data. The **Agent sessions** screen shows **USB CONNECTED** after Workstation attaches. If Windows does not see an ESP32 USB Serial Device, flip the USB-C plug at the knob and reconnect it.
+
+### Wi-Fi setup
+
+Start AgentDeck in Wi-Fi mode:
+
+```powershell
+npx.cmd --yes --package @agentdeck/bridge@2.1.6 agentdeck daemon start --local
+```
+
+Connect the knob with its USB data cable and run `./Pair-AgentDeck-Knob.ps1` once. Choose a 2.4 GHz network that can reach the PC. Start Workstation with `& "$env:LOCALAPPDATA\AgentDeckWorkstation\Start Workstation.cmd"`. Once paired, the knob can use a USB charger for power. Look for **WI-FI CONNECTED** on Agent sessions.
+
+To switch modes, close Workstation, stop AgentDeck with `npx.cmd --yes --package @agentdeck/bridge@2.1.6 agentdeck daemon stop`, then follow the steps for the new mode. A previous successful Wi-Fi pairing can be reused on the same PC and network. Weather uses the PC's internet connection in both modes.
 
 The installer defaults to AgentDeck port `9120`. If your companion uses a different port, pass `-CompanionPort` to the installer and `-BridgePort` to the pairing helper with that port number.
 
