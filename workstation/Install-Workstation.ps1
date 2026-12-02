@@ -68,4 +68,18 @@ if ((Test-Path -LiteralPath $claudeFile) -and !(Test-Path -LiteralPath (Join-Pat
 Write-JsonFile $claudeFile $claude
 Write-JsonFile $copilotFile $copilot
 [IO.File]::WriteAllText((Join-Path $app 'Start Workstation.cmd'), "@echo off`r`n`"$node`" `"%~dp0server.cjs`" %*`r`n")
-Write-Output "Installed Claude and Copilot hooks for this Windows user. Dashboard http://127.0.0.1:$DashboardPort"
+$taskName = 'AgentDeck Workstation'
+$action = New-ScheduledTaskAction -Execute $node -Argument "`"$app\server.cjs`" USB" -WorkingDirectory $app
+$trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero)
+$settings.Hidden = $true
+Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
+$listening = $false
+try {
+    $probe = New-Object System.Net.Sockets.TcpClient
+    $probe.Connect('127.0.0.1', $DashboardPort)
+    $listening = $true
+    $probe.Close()
+} catch { $listening = $false }
+if (-not $listening) { Start-ScheduledTask -TaskName $taskName }
+Write-Output "Installed Claude and Copilot hooks for this Windows user. Workstation starts in the background at sign-in. Dashboard http://127.0.0.1:$DashboardPort"

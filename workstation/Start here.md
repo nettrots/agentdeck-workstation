@@ -9,7 +9,7 @@ AgentDeck Workstation shows live local Orca sessions, including Codex and Cursor
 1. Install Node.js 22 or newer and PowerShell 7. Extract this ZIP to a folder and open PowerShell there.
 2. Choose a connection mode and start AgentDeck as shown below.
 3. Run `./Install-Workstation.ps1`. This adds status hooks alongside existing Claude Code and Copilot CLI configuration for your Windows user. Open fresh Claude Code or Copilot CLI sessions so their hooks load. Keep Orca running to show its sessions.
-4. Start Workstation using the command in your connection mode below. Keep it running during your work session. The [dashboard](http://127.0.0.1:9251/) is optional.
+4. The installer registers a hidden sign-in task named **AgentDeck Workstation**. It runs in the background with no terminal window and watches for the knob over USB. The [dashboard](http://127.0.0.1:9251/) is optional. Signing out stops it until the next sign-in. The commands below are only for a visible window while you are changing connection mode.
 
 ### USB-C desk setup
 
@@ -19,7 +19,7 @@ Plug the knob directly into the PC with a USB-C data cable. Start AgentDeck in U
 npx.cmd --yes --package @agentdeck/bridge@2.1.6 agentdeck daemon start --loopback
 ```
 
-Start Workstation with `& "$env:LOCALAPPDATA\AgentDeckWorkstation\Start Workstation.cmd" USB`. The cable supplies power and data. The **Agent sessions** screen shows **USB CONNECTED** after Workstation attaches. If Windows does not see an ESP32 USB Serial Device, flip the USB-C plug at the knob and reconnect it.
+The sign-in task already runs USB mode. To watch it in a window instead, stop the task with `Stop-ScheduledTask -TaskName 'AgentDeck Workstation'`, then run `& "$env:LOCALAPPDATA\AgentDeckWorkstation\Start Workstation.cmd" USB`. The cable supplies power and data. The **Agent sessions** screen shows **USB CONNECTED** after Workstation attaches. If Windows does not see an ESP32 USB Serial Device, flip the USB-C plug at the knob and reconnect it.
 
 ### Wi-Fi setup
 
