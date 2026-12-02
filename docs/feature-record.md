@@ -20,7 +20,7 @@
 | Local dev ports | Included in firmware | Tracks whether ports 3000, 5173, 8000, and 8080 are listening on the PC. |
 | 5- and 25-minute focus timer | Installed | Includes start, pause, reset, and completion indication. |
 | Round Wi-Fi and display settings | Installed | Centered Wi-Fi and bridge details, brightness, and reset and reboot buttons. Checked fit against the 360 × 360 circular area and verified the knob reconnected after the flash. |
-| Windows handoff kit | Ready | Includes setup files, Vince's gift note, pairing helper, and board-specific firmware. The installer registers a hidden sign-in task so the companion keeps running with no terminal window. |
+| Windows handoff kit | Ready | Includes setup files, Vince's gift note, pairing helper, and board-specific firmware. At sign-in the companion starts without a terminal and a small Edge app window opens with the dashboard and knob controls. |
 | Six-screen visual refresh | Included in firmware | Larger Montserrat headings, a shared gradient background and page markers, color-coded live gauges, a countdown ring, and grouped settings. Animations run on page entry or metric updates. |
 | Vince’s home screen | Included in firmware | Boots to a multilingual daily greeting, conditions and precipitation chance, alternating Filipino and advanced English vocabulary, and an interactive pixel cat. |
 | USB-C and Wi-Fi connection modes | Included in firmware | USB-C carries power and data. Wi-Fi mode uses the saved PC pairing. The sessions page names the active transport, and both transports can send the Orca open request. |

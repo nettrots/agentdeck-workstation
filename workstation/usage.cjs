@@ -124,6 +124,7 @@ function usageMonitor(binary, publish) {
       setTimeout(() => void refresh(), 2000).unref();
       setInterval(() => void refresh(), 60000).unref();
     },
+    text() { return activity; },
     row() {
       if (!activity) return null;
       return { id: 'workstation-usage-v1', agentType: 'workstation-metrics', projectName: 'Model usage',

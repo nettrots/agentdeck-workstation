@@ -6,7 +6,7 @@
 <title>AgentDeck Workstation</title>
 <style>
 :root{color-scheme:dark;--bg:#101923;--surface:#162332;--raised:#1d2d3f;--border:#2c4056;--text:#edf5ff;--muted:#a1b4cc;--blue:#97daff;--mint:#a4e9c9;--orange:#ffc194}
-*{box-sizing:border-box}body{background:var(--bg);color:var(--text);font:15px/1.45 system-ui,sans-serif;margin:0}main{max-width:1120px;margin:auto;padding:36px 24px}h1{font-size:clamp(27px,4vw,40px);letter-spacing:-.04em;line-height:1.1;margin:0}h2{font-size:17px;margin:0}header,.links,.card-head,.filters{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,.card-head{justify-content:space-between}.links{margin:14px 0 22px}a{color:var(--blue);text-underline-offset:4px}.pill{color:var(--muted);border:1px solid var(--border);background:var(--surface);border-radius:999px;padding:4px 9px;font-size:12px;white-space:nowrap}.online{color:var(--mint)}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--text);font:15px/1.45 system-ui,sans-serif;margin:0}main{max-width:1120px;margin:auto;padding:36px 24px}h1{font-size:clamp(27px,4vw,40px);letter-spacing:-.04em;line-height:1.1;margin:0}h2{font-size:17px;margin:0}header,.links,.card-head,.filters,.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,.card-head{justify-content:space-between}.links{margin:14px 0 22px}.controls{margin:0 0 16px}a{color:var(--blue);text-underline-offset:4px}.pill{color:var(--muted);border:1px solid var(--border);background:var(--surface);border-radius:999px;padding:4px 9px;font-size:12px;white-space:nowrap}.online{color:var(--mint)}.hint{margin:-8px 0 16px;color:var(--muted);font-size:13px}
 .metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px}.metric,.card{background:var(--surface);border:1px solid var(--border);border-radius:12px}.metric{padding:13px 16px}.metric strong{display:block;font-size:32px;font-weight:650;line-height:1.15;font-variant-numeric:tabular-nums}.metric span,.muted{color:var(--muted)}.metric:first-child strong{color:var(--orange)}.metric:nth-child(2) strong{color:var(--blue)}.metric:last-child strong{color:var(--mint)}
 .card{margin-bottom:14px;overflow:auto}.card-head,summary{padding:13px 16px}.filters label{color:var(--muted);font-size:13px}.filters>*{margin-right:2px}input,select,button{color:var(--text);background:var(--raised);border:1px solid var(--border);border-radius:7px;padding:6px 9px;font:inherit}input{max-width:100%;width:175px}button{cursor:pointer;white-space:nowrap}button:hover{border-color:var(--blue)}button:disabled{opacity:.6;cursor:progress}a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:9px 16px;border-top:1px solid var(--border);vertical-align:middle}th{color:var(--muted);font-weight:550;font-size:12px}td{overflow-wrap:anywhere}.project{font-weight:620}.agent{white-space:nowrap}.model,.age{color:var(--muted);font-size:13px}.badge{display:inline-block;border:1px solid currentColor;border-radius:20px;font-size:12px;padding:2px 7px;white-space:nowrap}.waiting,.error{color:var(--orange)}.working{color:var(--blue)}.done,.ready{color:var(--mint)}.empty,.notice{padding:12px 16px;color:var(--muted)}.notice{min-height:1.5em}summary{cursor:pointer;font-weight:600}time{white-space:nowrap;color:var(--muted)}
@@ -14,7 +14,9 @@ table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:9px 16px
 </style>
 </head>
 <body><main>
-<header><h1>AgentDeck Workstation</h1><div class="links"><span class="pill" id="orca" role="status">Connecting to Orca</span><span class="pill" id="relay" role="status">Connecting to AgentDeck</span></div></header>
+<header><h1>AgentDeck</h1><div class="links"><span class="pill" id="orca" role="status">Connecting to Orca</span><span class="pill" id="relay" role="status">Connecting to AgentDeck</span></div></header>
+<p class="hint">Close this window any time. The knob keeps running until you sign out of Windows.</p>
+<section class="controls" aria-label="Knob controls"><span class="pill" id="knob" role="status">Looking for the knob</span><span class="pill" id="usage" role="status">Usage</span></section>
 <nav class="links" aria-label="AgentDeck views"><a id="history">Run history</a><button id="bluetooth" type="button">Connect Bluetooth</button><span id="bluetooth-status" class="pill" role="status" hidden></span></nav>
 <section class="metrics" aria-label="Session counts">
   <div class="metric"><strong id="waiting">0</strong><span>Need attention</span></div>
@@ -45,6 +47,17 @@ function statusCell(row, value) {
   cell(row,'').append(pill);
 }
 function indicator(id,text,online) { const el=get(id); el.textContent=text; el.classList.toggle('online',online); }
+function usageText(encoded) {
+  if (!encoded) return 'No provider usage yet';
+  return encoded.split(';').filter(Boolean).map(row => {
+    const [provider, account, session, span, spanName, sessionName] = row.split('|');
+    const parts = [];
+    if (Number(session) >= 0) parts.push(`${sessionName && sessionName !== '-' ? sessionName : 'now'} ${session}%`);
+    if (Number(span) >= 0) parts.push(`${spanName && spanName !== '-' ? spanName : 'span'} ${span}%`);
+    const name = account && account !== 'main' ? `${provider} ${account}` : provider;
+    return parts.length ? `${name} ${parts.join(' ')}` : name;
+  }).join(' · ');
+}
 function updated(time) {
   const minutes = Math.max(0,Math.floor((Date.now()-time)/60000));
   return minutes === 0 ? 'Just now' : minutes < 60 ? `${minutes}m ago` : `${Math.floor(minutes/60)}h ago`;
@@ -65,12 +78,15 @@ async function openInOrca(info,button) {
 function render() {
   if (!state) return;
   const {sessions,activity,relay,orca,companionPort} = state;
-  const signature = JSON.stringify([sessions,activity,relay,orca,companionPort,Math.floor(Date.now()/60000),get('search').value,get('scope').value,get('agent').value]);
+  const signature = JSON.stringify([sessions,activity,relay,orca,state.knob,state.usage,companionPort,Math.floor(Date.now()/60000),get('search').value,get('scope').value,get('agent').value]);
   if (signature === lastRender) return;
   const focused = document.activeElement?.dataset.session;
   lastRender = signature;
   indicator('orca',orca === 'online' ? 'Orca live' : orca === 'connecting' ? 'Connecting to Orca' : 'Orca unavailable',orca === 'online');
   indicator('relay',relay ? 'AgentDeck connected' : 'Companion offline',relay);
+  const knob = state.knob ?? { state: 'off' };
+  indicator('knob', knob.state === 'connected' ? `Knob USB ${knob.port}` : knob.state === 'waiting' ? 'Waiting for the knob' : 'USB mode is off', knob.state === 'connected');
+  indicator('usage', usageText(state.usage), Boolean(state.usage));
   get('history').href = `http://127.0.0.1:${companionPort}/apme`;
   const counts = {waiting:0,working:0,ready:0};
   for (const row of sessions) {

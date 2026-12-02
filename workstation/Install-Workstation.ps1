@@ -68,12 +68,59 @@ if ((Test-Path -LiteralPath $claudeFile) -and !(Test-Path -LiteralPath (Join-Pat
 Write-JsonFile $claudeFile $claude
 Write-JsonFile $copilotFile $copilot
 [IO.File]::WriteAllText((Join-Path $app 'Start Workstation.cmd'), "@echo off`r`n`"$node`" `"%~dp0server.cjs`" %*`r`n")
+$edge = @(
+    "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe",
+    "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+) | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+if (-not $edge) { throw 'Microsoft Edge is required for the AgentDeck window.' }
+$launch = Join-Path $app 'Launch-Workstation.ps1'
+$launcher = @"
+`$ErrorActionPreference = 'Stop'
+`$listening = `$false
+try {
+    `$probe = New-Object System.Net.Sockets.TcpClient
+    `$probe.Connect('127.0.0.1', $DashboardPort)
+    `$listening = `$true
+    `$probe.Close()
+} catch { `$listening = `$false }
+if (-not `$listening) {
+    Start-Process -FilePath '$($node.Replace("'","''"))' -ArgumentList '$($app.Replace("'","''"))\server.cjs','USB' -WorkingDirectory '$($app.Replace("'","''"))' -WindowStyle Hidden
+    `$deadline = (Get-Date).AddSeconds(12)
+    do {
+        Start-Sleep -Milliseconds 300
+        try {
+            `$probe = New-Object System.Net.Sockets.TcpClient
+            `$probe.Connect('127.0.0.1', $DashboardPort)
+            `$probe.Close()
+            break
+        } catch { }
+    } while ((Get-Date) -lt `$deadline)
+}
+Start-Process -FilePath '$($edge.Replace("'","''"))' -ArgumentList '--app=http://127.0.0.1:$DashboardPort/','--window-size=460,740','--new-window'
+"@
+[IO.File]::WriteAllText($launch, $launcher)
+$pwsh = (Get-Command pwsh.exe).Source
+$vbs = Join-Path $app 'Launch-Workstation.vbs'
+$inner = "`"$pwsh`" -NoProfile -WindowStyle Hidden -File `"$launch`""
+$vbsText = 'CreateObject("Wscript.Shell").Run "' + $inner.Replace('"','""') + '", 0, False' + "`r`n"
+[IO.File]::WriteAllText($vbs, $vbsText)
 $taskName = 'AgentDeck Workstation'
 $action = New-ScheduledTaskAction -Execute $node -Argument "`"$app\server.cjs`" USB" -WorkingDirectory $app
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero)
-$settings.Hidden = $true
 Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
+$windowTrigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+$windowTrigger.Delay = 'PT8S'
+$windowAction = New-ScheduledTaskAction -Execute $edge -Argument "--app=http://127.0.0.1:$DashboardPort/ --window-size=460,740 --new-window"
+$windowSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero)
+Register-ScheduledTask -TaskName 'AgentDeck Workstation Window' -Action $windowAction -Trigger $windowTrigger -Settings $windowSettings -Force | Out-Null
+$shortcutPath = Join-Path ([Environment]::GetFolderPath('Programs')) 'AgentDeck Workstation.lnk'
+$shell = New-Object -ComObject WScript.Shell
+$shortcut = $shell.CreateShortcut($shortcutPath)
+$shortcut.TargetPath = $vbs
+$shortcut.WorkingDirectory = $app
+$shortcut.Description = 'Open the AgentDeck knob window'
+$shortcut.Save()
 $listening = $false
 try {
     $probe = New-Object System.Net.Sockets.TcpClient
@@ -82,4 +129,4 @@ try {
     $probe.Close()
 } catch { $listening = $false }
 if (-not $listening) { Start-ScheduledTask -TaskName $taskName }
-Write-Output "Installed Claude and Copilot hooks for this Windows user. Workstation starts in the background at sign-in. Dashboard http://127.0.0.1:$DashboardPort"
+Write-Output "Installed Claude and Copilot hooks for this Windows user. A small AgentDeck window opens at sign-in. Dashboard http://127.0.0.1:$DashboardPort"

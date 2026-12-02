@@ -9,7 +9,7 @@ AgentDeck Workstation shows live local Orca sessions, including Codex and Cursor
 1. Install Node.js 22 or newer and PowerShell 7. Extract this ZIP to a folder and open PowerShell there.
 2. Choose a connection mode and start AgentDeck as shown below.
 3. Run `./Install-Workstation.ps1`. This adds status hooks alongside existing Claude Code and Copilot CLI configuration for your Windows user. Open fresh Claude Code or Copilot CLI sessions so their hooks load. Keep Orca running to show its sessions.
-4. The installer registers a hidden sign-in task named **AgentDeck Workstation**. It runs in the background with no terminal window and watches for the knob over USB. The [dashboard](http://127.0.0.1:9251/) is optional. Signing out stops it until the next sign-in. The commands below are only for a visible window while you are changing connection mode.
+4. The installer starts the companion when you sign in and opens a small AgentDeck window. The window shows the knob connection, provider usage, and session controls. Closing it leaves the knob running. Open **AgentDeck Workstation** from the Start menu to show it again. Signing out stops it until the next sign-in. The commands below are only for changing connection mode.
 
 ### USB-C desk setup
 

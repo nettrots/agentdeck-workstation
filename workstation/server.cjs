@@ -216,7 +216,11 @@ const server = http.createServer(async (req, res) => {
     return res.end(bluetoothScript);
   }
   if (req.method === 'GET' && req.url === '/status') {
-    return respond(res, 200, { relay: acknowledged, usb: usb?.status(), orca: orcaStatus, companionPort: config.companionPort,
+    const device = usb?.status() ?? null;
+    return respond(res, 200, {
+      relay: acknowledged, orca: orcaStatus, companionPort: config.companionPort,
+      knob: usb ? (device ? { state: 'connected', port: device.port, sessions: device.sessionCount } : { state: 'waiting' }) : { state: 'off' },
+      usage: usage.text(),
       sessions: snapshot().map(({ target, ...display }) => display), activity, actionNonce });
   }
   if (req.url === '/bluetooth') {

@@ -12,7 +12,7 @@ This round screen is a desk companion for the coding agents you run in Orca. The
 ./Install-Workstation.ps1 -WeatherCity 'New York City' -WeatherLatitude 40.71 -WeatherLongitude -74.01
 ```
 
-The installer starts Workstation in the background whenever you sign in to Windows. There is no terminal window to leave open. It keeps looking for the knob, so you can plug the cable in later.
+When you sign in, a small AgentDeck window opens. It shows whether the knob is connected, the provider usage, and your sessions. You can close that window. The knob keeps working until you sign out. Open **AgentDeck Workstation** from the Start menu to bring the window back. There is no terminal to leave open.
 
 A teal USB mark at the top means the knob is receiving data. **EXT** means it is on USB power. Wi-Fi and Bluetooth were paired to the PC that prepared this knob, so pair them again on your PC if you want to run it from a charger. Those steps are in `Start here.md`.
 
@@ -29,4 +29,4 @@ The pages run in this order: Home, Model usage, Agent sessions, PC resources, We
 
 A bell with a number means a session needs you. A bell with no number means a usage alarm you set has gone off. A play mark means a session is working.
 
-The dashboard at http://127.0.0.1:9251/ is optional. The knob receives data while you are signed in to Windows. Signing out stops it until the next sign-in.
+Signing out of Windows stops the knob connection until the next sign-in. The same small window is available from the Start menu while you are signed in.
