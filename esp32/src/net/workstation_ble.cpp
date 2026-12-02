@@ -6,6 +6,8 @@
 #include <BLESecurity.h>
 #include <Preferences.h>
 #include <esp_random.h>
+#include <esp_heap_caps.h>
+#include <esp_system.h>
 #include <atomic>
 #include <freertos/stream_buffer.h>
 #include <host/ble_store.h>
@@ -23,35 +25,33 @@ constexpr char Transmit[] = "7c4ae422-4951-4de7-b03f-8f8c710505e0";
 constexpr uint16_t NoConnection = 0xffff;
 constexpr uint32_t PairDuration = 120000;
 constexpr uint32_t LinkTimeout = 25000;
+constexpr size_t FrameCapacity = 4096;
 
 BLEServer* server;
 BLECharacteristic* tx;
 StreamBufferHandle_t inbox;
+StaticStreamBuffer_t inboxControl;
 std::atomic<uint16_t> connection{NoConnection};
 std::atomic<uint32_t> lastFrame{0};
-std::atomic<int> requested{0};
+enum class RadioRequest { None, Toggle, Forget, Enable, Disable };
+std::atomic<RadioRequest> requested{RadioRequest::None};
 std::atomic<bool> enabled{false};
+std::atomic<bool> available{true};
 std::atomic<bool> authenticated{false};
 std::atomic<bool> advertiseAgain{false};
 std::atomic<bool> resetInput{false};
 std::atomic<int32_t> visiblePin{-1};
 uint32_t pairingStarted;
-char frame[4096];
+char* frame;
+uint8_t* inboxStorage;
 size_t used;
 bool dropUntilEnd;
-bool remembered;
 std::atomic<bool> knownPeer{false};
 ble_addr_t peer{};
 
-bool isBonded() {
-    ble_addr_t addresses[1];
-    int count = 0;
-    return ble_store_util_bonded_peers(addresses, &count, 1) == 0 && count > 0;
-}
-
-void rememberEnabled(bool value) {
+bool rememberEnabled(bool value) {
     Preferences store;
-    if (store.begin("deskble", false) && store.putBool("enabled", value) != 0) remembered = value;
+    return store.begin("deskble", false) && store.putBool("enabled", value) != 0;
 }
 
 class ServerCallbacks final : public BLEServerCallbacks {
@@ -108,14 +108,36 @@ class ReceiveCallbacks final : public BLECharacteristicCallbacks {
 
 bool initialize() {
     if (server) return true;
-    inbox = xStreamBufferCreate(sizeof(frame), 1);
-    if (!inbox) return false;
-    BLEDevice::init("Vince Knob");
+    frame = static_cast<char*>(heap_caps_malloc(FrameCapacity, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    inboxStorage = static_cast<uint8_t*>(heap_caps_malloc(FrameCapacity + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    if (frame && inboxStorage) inbox = xStreamBufferCreateStatic(FrameCapacity + 1, 1, inboxStorage, &inboxControl);
+    if (!inbox) {
+        free(frame);
+        free(inboxStorage);
+        Serial.println("[Desk Bluetooth] Could not allocate the receive buffer");
+        return false;
+    }
+    if (!BLEDevice::init("Vince Knob")) {
+        vStreamBufferDelete(inbox);
+        inbox = nullptr;
+        free(frame);
+        free(inboxStorage);
+        Serial.println("[Desk Bluetooth] Controller initialization failed");
+        return false;
+    }
     BLEDevice::setMTU(247);
     BLESecurity::setCapability(ESP_IO_CAP_OUT);
     BLESecurity::setAuthenticationMode(true, true, true);
     BLEDevice::setSecurityCallbacks(new SecurityCallbacks());
     server = BLEDevice::createServer();
+    if (!server) {
+        vStreamBufferDelete(inbox);
+        inbox = nullptr;
+        free(frame);
+        free(inboxStorage);
+        Serial.println("[Desk Bluetooth] GATT server initialization failed");
+        return false;
+    }
     server->setCallbacks(new ServerCallbacks());
     server->advertiseOnDisconnect(false);
     auto* service = server->createService(Service);
@@ -131,18 +153,11 @@ bool initialize() {
 }
 
 void stop() {
-    enabled = false;
-    authenticated = false;
-    visiblePin = -1;
-    lastFrame = 0;
-    if (!server) return;
-    BLEDevice::stopAdvertising();
-    const auto handle = connection.load();
-    if (handle != NoConnection) server->disconnect(handle);
+    if (rememberEnabled(false)) ESP.restart();
 }
 
 void start() {
-    if (!initialize()) return;
+    if (!available) return;
     int count = 0;
     ble_addr_t addresses[8];
     if (ble_store_util_bonded_peers(addresses, &count, 8) != 0 || count > 1) return;
@@ -154,7 +169,6 @@ void start() {
         pairingStarted = millis();
         visiblePin = pin;
     }
-    enabled = true;
     BLEDevice::startAdvertising();
 }
 
@@ -174,32 +188,41 @@ void handleFrame() {
 }
 }
 
-void workstationBlePoll() {
-    static bool initialized = false;
-    if (!initialized) {
-        initialized = true;
-        Preferences store;
-        if (store.begin("deskble", true)) {
-            remembered = store.getBool("enabled", false);
-            store.end();
-            if (remembered) start();
-        }
+void workstationBleInitialize() {
+    Preferences store;
+    if (!store.begin("deskble", true)) return;
+    const bool selected = store.getBool("enabled", false);
+    store.end();
+    if (!selected) return;
+    if (esp_reset_reason() == ESP_RST_PANIC) {
+        rememberEnabled(false);
+        available = false;
+        return;
     }
-    const int command = requested.exchange(0);
-    if (command == 2 && initialize()) {
-        stop();
+    available = initialize();
+    enabled = available.load();
+    if (available) Serial.println("[Desk Bluetooth] Controller and GATT server ready");
+    else rememberEnabled(false);
+}
+
+bool workstationBleAvailable() { return available; }
+
+void workstationBlePoll() {
+    static bool started;
+    if (enabled && !started) { start(); started = true; }
+    const auto command = requested.exchange(RadioRequest::None);
+    if (command == RadioRequest::Forget && enabled) {
         ble_addr_t addresses[8];
         int count = 0;
         if (ble_store_util_bonded_peers(addresses, &count, 8) == 0) {
             for (int i = 0; i < count; ++i) ble_store_util_delete_peer(&addresses[i]);
         }
         knownPeer = false;
-        rememberEnabled(false);
-    } else if (command == 1 && enabled) {
         stop();
-        rememberEnabled(false);
-    } else if (command == 1) {
-        start();
+    } else if ((command == RadioRequest::Toggle || command == RadioRequest::Disable) && enabled) {
+        stop();
+    } else if ((command == RadioRequest::Toggle || command == RadioRequest::Enable) && !enabled) {
+        if (rememberEnabled(true)) ESP.restart();
     }
     if (!server) return;
     if (resetInput.exchange(false)) {
@@ -210,7 +233,6 @@ void workstationBlePoll() {
     if (visiblePin >= 0 && millis() - pairingStarted >= PairDuration) stop();
     if (advertiseAgain.exchange(false) && enabled && connection == NoConnection) BLEDevice::startAdvertising();
     if (!authenticated) return;
-    if (!remembered && isBonded()) rememberEnabled(true);
     uint8_t bytes[256];
     size_t count;
     while ((count = xStreamBufferReceive(inbox, bytes, sizeof(bytes), 0)) != 0) {
@@ -220,15 +242,18 @@ void workstationBlePoll() {
                 used = 0;
                 dropUntilEnd = false;
             } else if (!dropUntilEnd) {
-                if (used < sizeof(frame) - 1) frame[used++] = bytes[i];
+                if (used < FrameCapacity - 1) frame[used++] = bytes[i];
                 else dropUntilEnd = true;
             }
         }
     }
 }
 
-void workstationBleToggle() { requested = 1; }
-void workstationBleForget() { requested = 2; }
+void workstationBleToggle() { requested = RadioRequest::Toggle; }
+void workstationBleSelect(bool selected) {
+    if (selected != enabled) requested = selected ? RadioRequest::Enable : RadioRequest::Disable;
+}
+void workstationBleForget() { requested = RadioRequest::Forget; }
 bool workstationBleEnabled() { return enabled; }
 int32_t workstationBlePin() { return visiblePin; }
 bool workstationBleConnected() {

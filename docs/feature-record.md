@@ -21,6 +21,6 @@
 | Six-screen visual refresh | Included in firmware | Larger Montserrat headings, a shared gradient background and page markers, color-coded live gauges, a countdown ring, and grouped settings. Animations run on page entry or metric updates. |
 | Vince’s home screen | Included in firmware | Boots to a multilingual daily greeting, conditions and precipitation chance, alternating Filipino and advanced English vocabulary, and an interactive pixel cat. |
 | USB-C and Wi-Fi connection modes | Included in firmware | USB-C carries power and data. Wi-Fi mode uses the saved PC pairing. The sessions page names the active transport, and both transports can send the Orca open request. |
-| Bluetooth Low Energy | Included in firmware | Pairs through Chrome or Edge on Windows with the PIN shown on the knob. Workstation uses the paired link for sessions, weather, PC telemetry, and Orca open commands. |
+| Bluetooth Low Energy | Verified on Windows | Pair in Windows Settings with the PIN shown on the knob, then connect in the Workstation dashboard in desktop Chrome or Edge. The knob received PC metrics and weather over Bluetooth with Wi-Fi off. The same link carries session data and Orca requests. |
 
 The hook fixtures exercised the installed handlers and data path. A fresh session in each work agent is the live check for that agent’s hook loading. The dashboard and hook installer here target Windows-native Claude Code and Copilot CLI sessions. The browseable activity list is scoped to the current dashboard run.

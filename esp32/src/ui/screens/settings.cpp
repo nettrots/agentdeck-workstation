@@ -259,7 +259,8 @@ void settingsUpdate() {
     if (std::strcmp(lv_label_get_text(lblBridge), buf) != 0) lv_label_set_text(lblBridge, buf);
 #if defined(BOARD_JC3636K518)
     const auto pin = Net::workstationBlePin();
-    if (pin >= 0) snprintf(buf, sizeof(buf), "Pairing PIN %06ld", static_cast<long>(pin));
+    if (!Net::workstationBleAvailable()) snprintf(buf, sizeof(buf), "Bluetooth unavailable");
+    else if (pin >= 0) snprintf(buf, sizeof(buf), "Pairing PIN %06ld", static_cast<long>(pin));
     else snprintf(buf, sizeof(buf), "%s", Net::workstationBleEnabled() ? "Bluetooth on" : "Enable Bluetooth");
     if (std::strcmp(lv_label_get_text(lblBluetooth), buf) != 0) lv_label_set_text(lblBluetooth, buf);
 #endif

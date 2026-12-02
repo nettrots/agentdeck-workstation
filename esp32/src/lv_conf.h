@@ -10,8 +10,8 @@
 #define LV_COLOR_DEPTH 16
 
 /* Memory */
-#if defined(BOARD_IPS10) && !defined(SIM_HOST)
-/* The P4 workspace's LVGL objects must not exhaust networking/DMA SRAM.
+#if (defined(BOARD_IPS10) || defined(BOARD_JC3636K518)) && !defined(SIM_HOST)
+/* LVGL objects must leave internal SRAM available for the radio and DMA.
  * Pixel draw/rotation buffers are allocated explicitly in display.cpp. */
 #define LV_USE_STDLIB_MALLOC LV_STDLIB_CUSTOM
 #else

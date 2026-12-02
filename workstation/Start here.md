@@ -34,9 +34,10 @@ To switch modes, close Workstation, stop AgentDeck with `npx.cmd --yes --package
 ### Bluetooth setup
 
 1. Start AgentDeck with the USB section's `--loopback` command. Start Workstation with `& "$env:LOCALAPPDATA\AgentDeckWorkstation\Start Workstation.cmd"`.
-2. Give the knob USB power. On its **Settings** screen, tap **Enable Bluetooth** and leave the six-digit PIN visible for pairing.
-3. In desktop Chrome or Edge, open the [Workstation dashboard](http://127.0.0.1:9251/) and click **Connect Bluetooth**. Choose **Vince Knob** and enter the PIN in the Windows prompt. Leave the tab open during Bluetooth use.
-4. The sessions page shows **BLUETOOTH CONNECTED**. After a reboot, choose **Connect Bluetooth** again to reconnect. To move the knob to a different PC, hold the Bluetooth button in Settings to clear its saved Bluetooth pairing, then tap **Enable Bluetooth** again.
+2. Give the knob USB power. On its **Settings** screen, tap **Enable Bluetooth**. The knob restarts into Bluetooth mode. Open **Settings** again for the six-digit PIN.
+3. In Windows, open **Settings → Bluetooth & devices → Add device → Bluetooth**. Choose **Vince Knob** and enter the PIN shown on the knob. If the PIN has expired, enable Bluetooth again on the knob.
+4. In desktop Chrome or Edge, open the [Workstation dashboard](http://127.0.0.1:9251/), click **Connect Bluetooth**, and choose **Vince Knob**. Leave the tab open during Bluetooth use. The sessions page shows **BLUETOOTH CONNECTED**.
+5. After a reboot, click **Connect Bluetooth** again to reconnect. Tap **Bluetooth on** in Settings to restart into Wi-Fi mode. To move the knob to a different PC, hold the Bluetooth button while Bluetooth mode is on to clear its saved pairing, then enable Bluetooth again.
 
 The installer defaults to AgentDeck port `9120`. If your companion uses a different port, pass `-CompanionPort` to the installer and `-BridgePort` to the pairing helper with that port number.
 

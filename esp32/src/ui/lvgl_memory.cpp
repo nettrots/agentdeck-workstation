@@ -1,13 +1,11 @@
 #include "config.h"
-#if defined(BOARD_IPS10) && !defined(SIM_HOST)
+#if (defined(BOARD_IPS10) || defined(BOARD_JC3636K518)) && !defined(SIM_HOST)
 #include <lvgl.h>
 #include <esp_heap_caps.h>
 #include <cstring>
 
-// LVGL owns and frees these variable-sized objects/styles/caches. The full
-// workspace consumed the ~86 KiB internal heap left after display/audio init;
-// allocate its metadata in the 32 MiB PSRAM pool instead. Draw and rotation
-// buffers still use explicit internal-DMA allocations in display.cpp.
+// Put LVGL objects, styles, and caches in PSRAM. Display buffers still use
+// the explicit DMA allocations in display.cpp.
 // No internal fallback: a UI allocation must never consume the network reserve.
 extern "C" {
 void lv_mem_init(void) {}

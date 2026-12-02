@@ -10,6 +10,7 @@
 #if defined(BOARD_JC3636K518)
 #include <atomic>
 #include "../../boards/board_config.h"
+#include "workstation_ble.h"
 #endif
 #if defined(BOARD_T_EMBED)
 #include "../input/power_monitor.h"
@@ -331,7 +332,13 @@ void serialLoop() {
 #endif
                     const bool firstContact = !hasReceivedJson;
                     hasReceivedJson = true;
-                    Protocol::parseMessage(serialBuf, serialBufPos);
+#if defined(BOARD_JC3636K518)
+                    // A physically attached USB host can select the radio. The PIN stays on the screen.
+                    if (!strcmp(serialBuf, "{\"type\":\"desk_bluetooth_enable\"}")) workstationBleSelect(true);
+                    else if (!strcmp(serialBuf, "{\"type\":\"desk_bluetooth_disable\"}")) workstationBleSelect(false);
+                    else
+#endif
+                        Protocol::parseMessage(serialBuf, serialBufPos);
 
                     lockState();
                     g_state.lastMessageMs = nowMs;

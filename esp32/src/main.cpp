@@ -122,7 +122,12 @@ static void networkTask(void* param) {
     Net::serialInit();
 
     // 2. Connect WiFi (non-blocking attempt)
+#if defined(BOARD_JC3636K518)
+    if (Net::workstationBleEnabled()) Net::wifiSetRadioParked(true);
+    else Net::wifiInit();
+#else
     Net::wifiInit();
+#endif
 
     // 3. mDNS starts on the first poll that has an STA address (mdnsPoll),
     //    not here, and radio-off stops it: a responder left running across a
@@ -417,7 +422,7 @@ static void networkTask(void* param) {
             const uint32_t nowMs = millis();
             RadioPark::Input park;
 #if defined(BOARD_JC3636K518)
-            park.serialPrimary = Net::serialBridgeConnected() || Net::workstationBleConnected();
+            park.serialPrimary = Net::serialBridgeConnected() || Net::workstationBleEnabled();
 #else
             park.serialPrimary = Net::serialConnected();
 #endif
@@ -1471,6 +1476,11 @@ void setup() {
     g_stateMutex = xSemaphoreCreateMutex();
     g_state.reset();
 
+#if defined(BOARD_JC3636K518)
+    // Start the selected wireless mode before display allocation. The two
+    // wireless stacks exceed this board's internal RAM budget together.
+    Net::workstationBleInitialize();
+#endif
     // Launch tasks on separate cores
     xTaskCreatePinnedToCore(networkTask, "net", STACK_NETWORK, NULL, 1, NULL, CORE_NETWORK);
     xTaskCreatePinnedToCore(uiTask, "ui", STACK_UI, NULL, 2, NULL, CORE_UI);

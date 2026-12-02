@@ -31,6 +31,7 @@
 #include "../boards/board_config.h"
 #if defined(BOARD_JC3636K518)
 #include "../state/workstation_telemetry.h"
+#include "workstation_ble.h"
 #endif
 #if defined(BOARD_IPS35) || defined(BOARD_AMOLED)
 #include <Wire.h>
@@ -1510,6 +1511,9 @@ static void sendDeviceInfo() {
         const bool recent = data.sampledAt && millis() - data.receivedAt <= 25000;
         resp["pcMetrics"] = recent;
         resp["weatherReady"] = recent && data.weatherAge >= 0 && data.conditions >= 0;
+        resp["bleAvailable"] = Net::workstationBleAvailable();
+        resp["bleEnabled"] = Net::workstationBleEnabled();
+        resp["bleConnected"] = Net::workstationBleConnected();
         if (recent) resp["devPortMask"] = data.ports;
     }
 #endif
