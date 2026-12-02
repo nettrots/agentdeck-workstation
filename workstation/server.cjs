@@ -5,6 +5,7 @@ const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const { orcaClient } = require('./orca.cjs');
 const { workstationTelemetry } = require('./telemetry.cjs');
+const { usageMonitor } = require('./usage.cjs');
 
 const config = JSON.parse(fs.readFileSync(path.join(__dirname, 'settings.json'), 'utf8'));
 const local = '127.0.0.1';
@@ -18,6 +19,7 @@ const screen = fs.readFileSync(path.join(__dirname, 'dashboard.html'));
 const bluetoothScript = fs.readFileSync(path.join(__dirname, 'bluetooth.js'));
 const bluetoothClients = new Set();
 const telemetry = workstationTelemetry(config.weather, publish);
+const usage = usageMonitor(config.orcaPath, publish);
 const usb = process.argv[2]?.toUpperCase() === 'USB' ? require('./usb.cjs').usbLink(publish, openFromKnob) : undefined;
 const labels = { claude: 'Claude', copilot: 'Copilot' };
 const wireStates = { ready: 'idle', working: 'processing', waiting: 'awaiting_permission', done: 'idle', error: 'idle' };
@@ -32,19 +34,30 @@ let polling = false;
 let openingFromKnob = false;
 let knobResult;
 
+// A live Claude or Copilot turn keeps posting hook events. One that died
+// without SessionEnd used to stay "working" for 12 hours.
+const hookQuietMs = 8 * 60 * 1000;
+function hookCurrent(row, now) {
+  if (row.source !== 'hook') return true;
+  if (row.status === 'waiting' || row.status === 'done') return true;
+  return now - row.updated < hookQuietMs;
+}
+
 function snapshot() {
   const now = Date.now();
   for (const [id, row] of sessions) {
     if (now - row.updated > 12 * 60 * 60 * 1000) sessions.delete(id);
   }
   const observed = now - lastOrcaSeen <= 30000 ? orcaRows : [];
-  const hooked = [...sessions.values()].filter(row => !row.orca || !observed.some(other =>
-    other.agent === row.agent && other.project.toLowerCase() === row.project.toLowerCase()));
+  const hooked = [...sessions.values()].filter(row => hookCurrent(row, now) && (!row.orca || !observed.some(other =>
+    other.agent === row.agent && other.project.toLowerCase() === row.project.toLowerCase())));
   return [...observed, ...hooked].sort((left, right) => ranks[left.status] - ranks[right.status] || right.updated - left.updated);
 }
 
 function knobRows() {
-  return snapshot().filter(row => row.status !== 'done' || Date.now() - row.updated < 15 * 60 * 1000).slice(0, 10);
+  const now = Date.now();
+  // The knob shows Orca's agent list. Windows hook rows stay on the dashboard.
+  return snapshot().filter(row => row.source !== 'hook' && (row.status !== 'done' || now - row.updated < 15 * 60 * 1000)).slice(0, 10);
 }
 
 function deviceRows() {
@@ -52,7 +65,11 @@ function deviceRows() {
     id: row.id, alive: true, controllable: false, answerable: false,
     agentType: row.agent === 'claude' ? 'claude-code' : row.agent === 'copilot' ? 'github-copilot' :
       row.agent === 'codex' ? row.action === 'Open worktree' ? 'codex-app' : 'codex-cli' : row.agent,
-    projectName: row.project,
+    projectName: text(row.title || row.project, 40),
+    ...(row.question ? { question: row.question } : {}),
+    ...(row.options?.length >= 2 ? {
+      options: row.options.slice(0, 2).map((label, index) => ({ label, index })),
+    } : {}),
     state: row.status === 'error' ? 'awaiting_input' : wireStates[row.status],
     modelName: row.model || undefined,
     // The existing activity field survives the standard bridge relay unchanged.
@@ -63,6 +80,8 @@ function deviceRows() {
   }));
   const metrics = telemetry.row();
   if (metrics) rows.push(metrics);
+  const usageRow = usage.row();
+  if (usageRow) rows.push(usageRow);
   return rows;
 }
 
@@ -258,3 +277,4 @@ const orcaPoll = setInterval(pollOrca, 8000);
 connect();
 pollOrca();
 telemetry.start();
+usage.start();

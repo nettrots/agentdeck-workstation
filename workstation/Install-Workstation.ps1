@@ -53,7 +53,7 @@ $npm = (Get-Command npm.cmd).Source
 & $npm install --prefix $app --no-fund --no-audit --save-exact serialport@13.0.0
 if ($LASTEXITCODE) { throw 'Could not install the Windows USB driver package.' }
 
-foreach ($file in @('server.cjs','orca.cjs','hook.cjs','dashboard.html','telemetry.cjs','usb.cjs','bluetooth.js')) {
+foreach ($file in @('server.cjs','orca.cjs','hook.cjs','dashboard.html','telemetry.cjs','usage.cjs','usb.cjs','bluetooth.js')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $app
 }
 $settingsFile = Join-Path $app 'settings.json'

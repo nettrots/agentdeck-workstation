@@ -21,6 +21,7 @@
 
 #define BOARD_PIN_KNOB_CW     8
 #define BOARD_PIN_KNOB_CCW    7
+#define BOARD_PIN_BATTERY     1  // ADC1 channel 0, 2:1 power-rail divider
 
 #define BOARD_ROTATION       0
 #define BOARD_INVERT         false

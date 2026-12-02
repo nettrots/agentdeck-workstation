@@ -1,8 +1,9 @@
 # AgentDeck Workstation
 
-A Windows companion and firmware for the **Guition JC3636K518C** 360 × 360 rotary touchscreen. The knob shows live Orca, Claude Code, and GitHub Copilot CLI activity. Turn the wheel to choose a session, then hold its card to open its Orca terminal or worktree. Swipe for PC resources, weather, local dev ports, the focus timer, and settings.
+A Windows companion and firmware for the **Guition JC3636K518C** 360 × 360 rotary touchscreen. The knob shows live Orca sessions, provider usage, weather, and the PC. Turn the wheel to move through chats and into the next page, then hold a card to open its Orca terminal or worktree.
 
 - [Current Windows kit](downloads/AgentDeck-Workstation-Windows.zip)
+- [Gift note for Vince](workstation/For%20Vince.md)
 - [Setup and controls](workstation/Start%20here.md)
 - [Feature record and verification](docs/feature-record.md)
 - [Legacy pairing kit](downloads/AgentDeck-Knob-Windows.zip) from before the Workstation customization

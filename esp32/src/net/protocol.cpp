@@ -468,6 +468,33 @@ static void handleSessionsList(JsonObject& obj) {
 #if defined(BOARD_JC3636K518)
     for (size_t index = 0; index < sessions.size();) {
         const JsonObject row = sessions[index].as<JsonObject>();
+        if (!strcmp(row["id"] | "", "workstation-usage-v1")) {
+            UsageBoard next{};
+            const char* cursor = row["activity"] | "";
+            while (next.count < 5 && cursor && *cursor) {
+                const char* end = strchr(cursor, ';');
+                char chunk[96] = {};
+                const size_t length = end ? static_cast<size_t>(end - cursor) : strlen(cursor);
+                memcpy(chunk, cursor, length < sizeof(chunk) - 1 ? length : sizeof(chunk) - 1);
+                UsageLine& line = next.lines[next.count];
+                line.session = line.span = -1;
+                unsigned long reset = 0;
+                const int fields = sscanf(chunk, "%19[^|]|%11[^|]|%d|%d|%3[^|]|%3[^|]|%lu",
+                           line.provider, line.account, &line.session, &line.span,
+                           line.spanName, line.sessionName, &reset);
+                if (fields >= 4) {
+                    if (fields >= 7) line.resetSec = reset;
+                    if (!strcmp(line.spanName, "-")) line.spanName[0] = '\0';
+                    if (!strcmp(line.sessionName, "-")) line.sessionName[0] = '\0';
+                    ++next.count;
+                }
+                cursor = end ? end + 1 : cursor + strlen(cursor);
+            }
+            next.receivedAt = millis();
+            g_usage = next;
+            sessions.remove(index);
+            continue;
+        }
         if (strcmp(row["id"] | "", "workstation-telemetry-v1")) {
             ++index;
             continue;

@@ -844,6 +844,9 @@ static inline uint8_t hwRotation(uint8_t idx) { return idx & 3; }
 static int s_lastBrightness = 255;
 #endif
 #endif
+#if defined(BOARD_JC3636K518)
+static bool knobBacklightPwm;
+#endif
 static lv_display_t* disp = nullptr;
 
 // Montserrat 12 + Korean fallback (initialized in displayInit)
@@ -1239,6 +1242,13 @@ void displayInit() {
         Serial.println("[Display] gfx->begin() OK");
     }
     gfx->fillScreen(RGB565_BLACK);
+
+#if defined(BOARD_JC3636K518)
+    // Waveshare backlight: GPIO 47, 50 kHz, 8-bit duty. 255 is full on.
+    knobBacklightPwm = ledcAttachChannel(BOARD_PIN_BL, 50000, 8, 1);
+    if (knobBacklightPwm) ledcWrite(BOARD_PIN_BL, 255);
+    Serial.println(knobBacklightPwm ? "[Display] Knob backlight PWM ready" : "[Display] Knob backlight PWM unavailable");
+#endif
 
     // Init touch I2C
     pinMode(BOARD_PIN_TOUCH_RST, OUTPUT);
@@ -1669,6 +1679,9 @@ void setBrightness(int level) {
     if (level > 255) level = 255;
 #if defined(BOARD_T_DISPLAY_PRO)
     tdisplayProSetBacklightLevel(level == 0 ? 0 : (uint8_t)(1 + (level * 15) / 255));
+#elif defined(BOARD_JC3636K518)
+    if (knobBacklightPwm) ledcWrite(BOARD_PIN_BL, level);
+    else digitalWrite(BOARD_PIN_BL, level > 0 ? HIGH : LOW);
 #elif defined(BOARD_AMOLED)
     // AMOLED: simple on/off via BL pin (no PWM)
     digitalWrite(BOARD_PIN_BL, level > 0 ? HIGH : LOW);

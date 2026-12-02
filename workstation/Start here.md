@@ -1,5 +1,7 @@
 # AgentDeck Workstation for Windows
 
+If you are setting this knob up for the first time, start with [For Vince](For%20Vince.md).
+
 AgentDeck Workstation shows live local Orca sessions, including Codex and Cursor, alongside Windows-native Claude Code and GitHub Copilot CLI activity. Search by project, filter by agent or status, and use **Open terminal** or **Open worktree** to jump into Orca. Model names appear when the source reports them.
 
 ## Set up on another Windows PC
@@ -46,13 +48,15 @@ To enable weather, pass `-WeatherCity 'New York City' -WeatherLatitude 40.71 -We
 ## Use the knob after the firmware update
 
 - The knob greets Vince in a different language each day. The home forecast shows current conditions, precipitation chance, and the high and low. The daily word alternates between Filipino (Tagalog) and advanced English. Uppercase syllables mark stress in the pronunciation guide. Tap Byte the pixel cat for a brief reaction. [Diksiyonaryo.ph](https://diksiyonaryo.ph/word/salamat) · [Tagalog pronunciation](https://www.tagaloglang.com/basic/tagalog-pronunciation/) · [Cambridge English Dictionary](https://dictionary.cambridge.org/dictionary/english/ephemeral)
-- On **Agent sessions**, turn the wheel to browse projects. The wheel stops at each end of the list. Double-tap the session card at the first session for Home or at the last session for PC resources. With one or zero sessions, turn toward the page you want and double-tap. Each colored tick around the dial is a session, with the thicker tick marking your selection. Amber means attention, blue means working, and green means ready or finished.
+- On **Agent sessions**, turn the wheel to browse chats. The card shows the chat name and one line for the agent's latest reply, or the written choices when that reply asks a question. The knob lists Orca sessions. Windows Claude and Copilot hook reports stay on the dashboard and leave it about 8 minutes after they stop reporting, unless one is waiting for permission. Keep turning past the first session for Home or past the last session for PC resources. Each colored tick around the dial is a session, with the thicker tick marking your selection. Amber means attention, blue means working, and green means ready or finished.
 - Press and hold a card marked **Hold to open** to focus its Orca terminal, or **Hold for worktree** to open the worktree containing a native Orca chat. The Windows companion must be running. The dashboard can stay closed.
-- Swipe sideways to switch between Home, Agent sessions, PC resources, Weather, Dev ports, Focus timer, and Settings. The highlighted marker at the bottom shows your place. The wheel switches pages when you are off Agent sessions.
+- Swipe sideways to switch between Home, Model usage, Agent sessions, PC resources, Weather, Dev ports, Focus timer, and Settings. The highlighted marker at the bottom shows your place. The wheel switches pages when you are off Agent sessions.
+- Every page shows a status row at the top: battery, then the live link, then session counts. **EXT** means external power. The link is teal for USB, violet for Bluetooth, blue for Wi-Fi, and an amber warning when no companion is attached. A bell with a number counts sessions that need you. A bell with no number means a usage window you armed has reset. A play mark counts sessions that are working. The brightness slider is in **Settings**.
+- **Model usage** is the second page. It lists the provider windows and model buckets Orca reports with a used percent, including extra accounts. Orca does not send a separate row for every model name. Where a provider reports buckets, such as Cursor Models, those names are the rows. Tap a row to arm a reset alarm for its soonest window, tap it again to cancel, and tap it when the bell is on to clear the alarm. This knob has no speaker, so the alarm is the top bell on every page. The page refreshes about once a minute.
 - **PC resources** shows Windows CPU, memory, and system-drive usage with remaining disk space. **Local dev ports** checks whether local TCP ports `3000`, `5173`, `8000`, and `8080` accept a connection.
 - **Weather** shows current conditions, temperature in Fahrenheit, today's high and low, and today's peak precipitation chance. It refreshes every 15 minutes when the service is reachable.
 - On the focus timer, tap **5 / 25 min** to choose a preset. Use **Start**, **Pause**, and **Reset** to control the timer. The ring tracks the time remaining.
-- Handle prompts and approvals in the coding agent. The knob receives the agent, project, reported model, state, and timing.
+- Handle prompts and approvals in the coding agent. The knob shows the agent, chat name, state, and the latest line Orca reports. The buttons inside an Orca chat are not included in that report, so a choice has to be tapped in the chat.
 
 ## Files and recovery
 

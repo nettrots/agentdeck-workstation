@@ -108,6 +108,12 @@ lv_obj_t* settingsCreate() {
     lv_obj_clear_flag(sliderRow, LV_OBJ_FLAG_SCROLLABLE);
 
     slider = lv_slider_create(sliderRow);
+#if defined(BOARD_JC3636K518)
+    // A drag on the slider must stay here. Gestures otherwise bubble to the page swipe.
+    lv_obj_remove_flag(slider, LV_OBJ_FLAG_GESTURE_BUBBLE);
+    lv_obj_remove_flag(sliderRow, LV_OBJ_FLAG_GESTURE_BUBBLE);
+    lv_obj_set_height(slider, 22);
+#endif
     lv_obj_set_width(slider, sliderWidth);
     lv_obj_align(slider, LV_ALIGN_LEFT_MID, 0, 0);
     lv_slider_set_range(slider, 10, 255);

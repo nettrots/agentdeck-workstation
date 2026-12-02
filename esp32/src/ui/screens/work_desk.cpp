@@ -8,21 +8,29 @@
 #include "../../../boards/board_config.h"
 #include "../../net/ws_client.h"
 #include "../../net/serial_client.h"
+#include "../../net/wifi_manager.h"
 #include "../../net/workstation_ble.h"
 #include "../../state/agent_state.h"
 #include "../../state/workstation_telemetry.h"
 
 WorkstationTelemetry g_workstationTelemetry{};
+UsageBoard g_usage{};
 
 namespace WorkDesk {
 namespace {
 using namespace WorkDeskTheme;
 lv_obj_t* connection;
+lv_obj_t* batteryLabel;
+lv_obj_t* linkLabel;
+lv_obj_t* attentionLabel;
+lv_obj_t* workingLabel;
 lv_obj_t* totals;
 lv_obj_t* sessionCard;
 lv_obj_t* sessionStatus;
 lv_obj_t* sessionProject;
 lv_obj_t* sessionModel;
+lv_obj_t* sessionPrompt;
+lv_obj_t* sessionChoices;
 lv_obj_t* position;
 lv_obj_t* sessionHint;
 lv_obj_t* statusRing[10];
@@ -38,13 +46,7 @@ uint32_t feedbackAt;
 const char* feedback;
 bool openPending;
 int browseDelta;
-int wheelDirection = 1;
 int entryDirection;
-int edgeDirection;
-int tapDirection;
-uint32_t tappedAt;
-constexpr uint32_t DoubleTapMs = 350;
-void (*stepSessionPage)(int);
 lv_obj_t* clockLabel;
 lv_obj_t* timerNote;
 lv_obj_t* startLabel;
@@ -63,6 +65,18 @@ lv_obj_t* weatherDescription;
 lv_obj_t* weatherRange;
 lv_obj_t* weatherNote;
 lv_obj_t* portLights[4];
+lv_obj_t* usageRows[5];
+lv_obj_t* usageName[5];
+lv_obj_t* usageValue[5];
+lv_obj_t* usageNote;
+struct UsageAlarm {
+    bool armed;
+    bool ringing;
+    char key[40];
+    uint32_t dueAt;
+    uint32_t syncedAt;
+} usageAlarm;
+uint32_t usageHintAt;
 lv_obj_t* portStates[4];
 lv_obj_t* portsNote;
 constexpr const char* resourceNames[] = {"CPU", "Memory", "System drive"};
@@ -342,6 +356,145 @@ int readWheel() {
     return delta;
 }
 
+lv_obj_t* statusChip(lv_obj_t* row) {
+    auto* label = lv_label_create(row);
+    lv_obj_set_clickable(label, false);
+    lv_obj_set_style_text_font(label, &lv_font_montserrat_12, 0);
+    return label;
+}
+
+void formatRemain(char* out, size_t size, uint32_t ms) {
+    const uint32_t minutes = (ms + 59999) / 60000;
+    if (minutes >= 48 * 60) snprintf(out, size, "%luh", (unsigned long)(minutes / 60));
+    else if (minutes >= 60) snprintf(out, size, "%luh %lum", (unsigned long)(minutes / 60), (unsigned long)(minutes % 60));
+    else snprintf(out, size, "%lum", (unsigned long)minutes);
+}
+
+void syncUsageAlarm(uint32_t now) {
+    if (!usageAlarm.armed || usageAlarm.ringing) return;
+    lockState();
+    const auto board = g_usage;
+    unlockState();
+    const UsageLine* line = nullptr;
+    for (uint8_t i = 0; i < board.count; ++i) {
+        char key[40];
+        snprintf(key, sizeof(key), "%s|%s", board.lines[i].provider, board.lines[i].account);
+        if (!strcmp(key, usageAlarm.key)) { line = &board.lines[i]; break; }
+    }
+    if (!line || !line->resetSec) {
+        usageAlarm = {};
+        return;
+    }
+    if (board.receivedAt != usageAlarm.syncedAt) {
+        const uint32_t nextDue = now + line->resetSec * 1000u;
+        const int32_t delta = static_cast<int32_t>(nextDue - usageAlarm.dueAt);
+        if (!usageAlarm.syncedAt || delta < 10 * 60 * 1000) usageAlarm.dueAt = nextDue;
+        else usageAlarm.ringing = true;
+        usageAlarm.syncedAt = board.receivedAt;
+    }
+    if (!usageAlarm.ringing && static_cast<int32_t>(now - usageAlarm.dueAt) >= 0) usageAlarm.ringing = true;
+}
+
+void showCount(lv_obj_t* label, bool visible, const char* symbol, unsigned count, uint32_t color) {
+    if (!visible) {
+        lv_obj_add_flag(label, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    char text[16];
+    snprintf(text, sizeof(text), "%s %u", symbol, count);
+    setLabel(label, text);
+    setTextColor(label, color);
+    lv_obj_remove_flag(label, LV_OBJ_FLAG_HIDDEN);
+}
+
+void initBatteryIndicator() {
+    analogSetPinAttenuation(BOARD_PIN_BATTERY, ADC_11db);
+    auto* row = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(row);
+    lv_obj_set_clickable(row, false);
+    lv_obj_set_size(row, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(row, 8, 0);
+    lv_obj_align(row, LV_ALIGN_TOP_MID, 0, 16);
+    batteryLabel = statusChip(row);
+    linkLabel = statusChip(row);
+    attentionLabel = statusChip(row);
+    workingLabel = statusChip(row);
+    auto* timer = lv_timer_create([](lv_timer_t*) {
+        int total = 0;
+        for (int i = 0; i < 8; ++i) total += analogReadMilliVolts(BOARD_PIN_BATTERY);
+        const int mv = total / 4;
+        static bool logged = false;
+        if (!logged) {
+            Serial.printf("[Battery] power rail %d mV\n", mv);
+            logged = true;
+        }
+        if (mv > 4300 && mv <= 5500) {
+            setLabel(batteryLabel, LV_SYMBOL_BATTERY_FULL " EXT");
+            setTextColor(batteryLabel, Sky);
+        } else if (mv < 3000 || mv > 4300) {
+            setLabel(batteryLabel, LV_SYMBOL_BATTERY_EMPTY " --");
+            setTextColor(batteryLabel, Muted);
+        } else {
+            // Approximate single-cell charge from the rail voltage under load.
+            constexpr int voltage[] = {3350, 3550, 3700, 3800, 3900, 4030, 4180};
+            constexpr int charge[] = {0, 10, 25, 50, 70, 85, 100};
+            int percent = 0;
+            for (size_t i = 1; i < sizeof(voltage) / sizeof(voltage[0]); ++i) {
+                if (mv >= voltage[i]) { percent = charge[i]; continue; }
+                if (mv > voltage[i - 1]) {
+                    percent += (mv - voltage[i - 1]) * (charge[i] - charge[i - 1]) /
+                               (voltage[i] - voltage[i - 1]);
+                }
+                break;
+            }
+            percent = (percent + 2) / 5 * 5;
+            const char* symbol = percent >= 85 ? LV_SYMBOL_BATTERY_FULL : percent >= 65 ? LV_SYMBOL_BATTERY_3 :
+                                 percent >= 35 ? LV_SYMBOL_BATTERY_2 : percent >= 10 ? LV_SYMBOL_BATTERY_1 : LV_SYMBOL_BATTERY_EMPTY;
+            char text[20];
+            snprintf(text, sizeof(text), "%s ~%d%%", symbol, percent);
+            setLabel(batteryLabel, text);
+            setTextColor(batteryLabel, percent <= 15 ? Amber : Teal);
+        }
+
+        const bool usb = Net::serialBridgeConnected();
+        const bool bluetooth = !usb && Net::workstationBleConnected();
+        const bool wifi = !usb && !bluetooth && (Net::wifiConnected() || Net::wsConnected());
+        if (usb) {
+            setLabel(linkLabel, LV_SYMBOL_USB);
+            setTextColor(linkLabel, Teal);
+        } else if (bluetooth) {
+            setLabel(linkLabel, LV_SYMBOL_BLUETOOTH);
+            setTextColor(linkLabel, Violet);
+        } else if (wifi) {
+            setLabel(linkLabel, LV_SYMBOL_WIFI);
+            setTextColor(linkLabel, Sky);
+        } else {
+            setLabel(linkLabel, LV_SYMBOL_WARNING);
+            setTextColor(linkLabel, Amber);
+        }
+
+        unsigned waiting = 0, working = 0;
+        lockState();
+        for (uint8_t i = 0; i < g_state.sessionCount; ++i) {
+            if (strncmp(g_state.sessions[i].state, "awaiting", 8) == 0) ++waiting;
+            else if (!strcmp(g_state.sessions[i].state, "processing")) ++working;
+        }
+        unlockState();
+        syncUsageAlarm(millis());
+        if (usageAlarm.ringing && waiting == 0) {
+            setLabel(attentionLabel, LV_SYMBOL_BELL);
+            setTextColor(attentionLabel, Amber);
+            lv_obj_remove_flag(attentionLabel, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            showCount(attentionLabel, waiting > 0, LV_SYMBOL_BELL, waiting, Amber);
+        }
+        showCount(workingLabel, working > 0, LV_SYMBOL_PLAY, working, Sky);
+    }, 1000, nullptr);
+    lv_timer_ready(timer);
+}
+
 lv_obj_t* createHome() {
     auto* root = lv_obj_create(nullptr);
     homeGreeting = chrome(root, "Kumusta, Vince", Rose, Home);
@@ -456,8 +609,7 @@ void updateHome(bool connected) {
     }
 }
 
-lv_obj_t* createSessions(void (*stepPage)(int)) {
-    stepSessionPage = stepPage;
+lv_obj_t* createSessions() {
     auto* root = screen("Agent sessions", Teal, Sessions);
     // Each tick follows the same clockwise order as the rotary selector.
     for (int i = 0; i < 10; ++i) {
@@ -486,31 +638,13 @@ lv_obj_t* createSessions(void (*stepPage)(int)) {
     WorkDeskTheme::panel(sessionCard);
     lv_obj_set_style_bg_color(sessionCard, lv_color_hex(0x32455e), LV_STATE_PRESSED);
     lv_obj_add_flag(sessionCard, LV_OBJ_FLAG_GESTURE_BUBBLE);
-    lv_obj_add_event_cb(sessionCard, [](lv_event_t*) {
-        if (!edgeDirection) {
-            ++browseDelta;
-            return;
-        }
-        const uint32_t now = millis();
-        if (tapDirection == edgeDirection && now - tappedAt <= DoubleTapMs) {
-            cancelSessionTap();
-            stepSessionPage(edgeDirection);
-            return;
-        }
-        tapDirection = edgeDirection;
-        tappedAt = now;
-    }, LV_EVENT_SHORT_CLICKED, nullptr);
+    // A tap steps one session. Turning past either end continues onto the next page.
+    lv_obj_add_event_cb(sessionCard, [](lv_event_t*) { ++browseDelta; }, LV_EVENT_SHORT_CLICKED, nullptr);
     lv_obj_add_event_cb(sessionCard, [](lv_event_t*) {
         snprintf(pressedId, sizeof(pressedId), "%s", selectedId);
     }, LV_EVENT_PRESSED, nullptr);
-    lv_obj_add_event_cb(sessionCard, [](lv_event_t*) {
-        cancelSessionTap();
-        pressedId[0] = '\0';
-    }, LV_EVENT_GESTURE, nullptr);
-    lv_obj_add_event_cb(sessionCard, [](lv_event_t* event) {
-        cancelSessionTap();
-        openSelected(event);
-    }, LV_EVENT_LONG_PRESSED, nullptr);
+    lv_obj_add_event_cb(sessionCard, [](lv_event_t*) { pressedId[0] = '\0'; }, LV_EVENT_GESTURE, nullptr);
+    lv_obj_add_event_cb(sessionCard, openSelected, LV_EVENT_LONG_PRESSED, nullptr);
     cardAccent = lv_obj_create(sessionCard);
     lv_obj_remove_style_all(cardAccent);
     lv_obj_set_clickable(cardAccent, false);
@@ -521,10 +655,16 @@ lv_obj_t* createSessions(void (*stepPage)(int)) {
     lv_obj_set_style_bg_opa(cardAccent, LV_OPA_COVER, 0);
     sessionStatus = centered(sessionCard, 16, 216);
     lv_obj_set_style_text_font(sessionStatus, &lv_font_montserrat_14, 0);
-    sessionProject = centered(sessionCard, 41, 206);
-    lv_obj_set_style_text_font(sessionProject, &lv_font_montserrat_20, 0);
-    sessionModel = centered(sessionCard, 76, 206);
+    sessionProject = centered(sessionCard, 38, 206);
+    lv_obj_set_style_text_font(sessionProject, &lv_font_montserrat_18, 0);
+    sessionModel = centered(sessionCard, 74, 206);
+    lv_obj_set_style_text_font(sessionModel, &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(sessionModel, lv_color_hex(Muted), 0);
+    // One detail line. A wrapping label painted over the title and this line.
+    sessionPrompt = centered(sessionCard, 74, 206);
+    lv_obj_set_style_text_font(sessionPrompt, &lv_font_montserrat_12, 0);
+    lv_obj_add_flag(sessionPrompt, LV_OBJ_FLAG_HIDDEN);
+    sessionChoices = sessionPrompt;
     position = centered(root, 265, 212);
     lv_obj_set_style_text_color(position, lv_color_hex(Ink), 0);
     sessionHint = centered(root, 289, 212);
@@ -533,24 +673,16 @@ lv_obj_t* createSessions(void (*stepPage)(int)) {
     return root;
 }
 
-void browseSessions(int delta) {
-    cancelSessionTap();
-    wheelDirection = delta < 0 ? -1 : 1;
-    browseDelta = std::clamp(delta, -10, 10);
-}
-
 void enterSessionsByWheel(int direction) {
-    cancelSessionTap();
-    wheelDirection = direction;
     entryDirection = direction;
 }
 
-void cancelSessionTap() { tapDirection = 0; }
-
-void updateSessions(bool connected) {
+int updateSessions(bool connected, int wheelDelta) {
     char status[56] = "No sessions";
     char project[40] = "";
     char model[32] = "";
+    char question[160] = "";
+    char choices[72] = "";
     unsigned working = 0, waiting = 0;
     uint8_t order[10];
     uint8_t ringModes[10];
@@ -578,15 +710,12 @@ void updateSessions(bool connected) {
         }
     }
     const int visibleCount = connected ? count : 0;
-    const int base = entryDirection < 0 ? std::max(0, visibleCount - 1) : entryDirection > 0 ? 0 : selected;
-    const int shownEdge = visibleCount < 2 ? wheelDirection : base == 0 ? -1 : base == visibleCount - 1 ? 1 : 0;
-    if (tapDirection && tapDirection != shownEdge) cancelSessionTap();
-    if (tapDirection && now - tappedAt > DoubleTapMs) {
-        ++browseDelta;
-        cancelSessionTap();
-    }
     if (visibleCount) {
-        selected = std::clamp(base + browseDelta, 0, visibleCount - 1);
+        const int last = visibleCount - 1;
+        const int base = entryDirection < 0 ? last : entryDirection > 0 ? 0 : selected;
+        const int afterTap = std::clamp(base + browseDelta, 0, last);
+        selected = std::clamp(afterTap + wheelDelta, 0, last);
+        wheelDelta -= selected - afterTap;
         const auto& session = g_state.sessions[order[selected]];
         mode = priorityOf(session);
         snprintf(selectedId, sizeof(selectedId), "%s", session.id);
@@ -597,11 +726,26 @@ void updateSessions(bool connected) {
                              finished ? "Finished" : "Ready";
         snprintf(status, sizeof(status), "%s / %s", agentLabel(session.agentType), detail);
         snprintf(project, sizeof(project), "%s", session.projectName);
-        snprintf(model, sizeof(model), "%s", session.modelName);
+        snprintf(question, sizeof(question), "%s", session.question);
+        if (question[0]) {
+            size_t used = 0;
+            for (uint8_t n = 0; n < session.optionCount && n < 2; ++n) {
+                if (!session.options[n].label[0]) continue;
+                const int wrote = snprintf(choices + used, sizeof(choices) - used,
+                    used ? "   %s" : "%s", session.options[n].label);
+                if (wrote < 0 || static_cast<size_t>(wrote) >= sizeof(choices) - used) {
+                    choices[used] = '\0';
+                    break;
+                }
+                used += static_cast<size_t>(wrote);
+            }
+            if (!choices[0]) snprintf(choices, sizeof(choices), "%s", question);
+        } else {
+            snprintf(model, sizeof(model), "%s", session.modelName);
+        }
     }
     unlockState();
     entryDirection = 0;
-    edgeDirection = visibleCount < 2 ? wheelDirection : selected == 0 ? -1 : selected == visibleCount - 1 ? 1 : 0;
     static uint8_t lastTickModes[10] = {};
     for (int i = 0; i < 10; ++i) {
         const uint8_t tickMode = connected && i < count ? 1 + ringModes[i] + (i == selected ? 3 : 0) : 0;
@@ -625,14 +769,19 @@ void updateSessions(bool connected) {
     setLabel(sessionStatus, connected ? status : "Waiting for connection");
     setLabel(sessionProject, project);
     setLabel(sessionModel, model);
+    if (model[0]) lv_obj_remove_flag(sessionModel, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(sessionModel, LV_OBJ_FLAG_HIDDEN);
+    setLabel(sessionPrompt, choices);
+    if (choices[0]) lv_obj_remove_flag(sessionPrompt, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(sessionPrompt, LV_OBJ_FLAG_HIDDEN);
+    setTextColor(sessionPrompt, question[0] && !model[0] ? Amber : Muted);
     if (openPending) snprintf(text, sizeof(text), "Opening in Orca...");
     else if (feedback && now - feedbackAt < 3500) snprintf(text, sizeof(text), "%s", feedback);
     else if (count && connected) snprintf(text, sizeof(text), "%d / %d   %s", selected + 1, count,
         openKind == 'T' ? "Hold to open" : openKind == 'W' ? "Hold for worktree" : "Turn or tap");
     else text[0] = '\0';
     setLabel(position, text);
-    setLabel(sessionHint, edgeDirection < 0 ? "Double-tap card for Home" :
-             edgeDirection > 0 ? "Double-tap card for PC resources" : "Swipe for more screens");
+    setLabel(sessionHint, "Keep turning to change pages");
     static uint8_t lastMode = 255;
     if (mode != lastMode) {
         const auto accent = lv_color_hex(statusColors[mode]);
@@ -641,6 +790,7 @@ void updateSessions(bool connected) {
         lv_obj_set_style_bg_color(cardAccent, accent, 0);
         lastMode = mode;
     }
+    return wheelDelta;
 }
 
 lv_obj_t* createTimer() {
@@ -779,6 +929,113 @@ void updatePorts(bool connected) {
         setLabel(portStates[i], data.sampledAt ? (listening ? "Listening" : "Closed") : "--");
     }
     setLabel(portsNote, data.sampledAt ? "TCP on this Windows PC" : "Waiting for Windows data");
+}
+
+void onUsageTap(lv_event_t* event) {
+    const int index = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(event)));
+    lockState();
+    const auto board = g_usage;
+    unlockState();
+    if (index < 0 || index >= board.count) return;
+    const auto& line = board.lines[index];
+    char key[40];
+    snprintf(key, sizeof(key), "%s|%s", line.provider, line.account);
+    if (usageAlarm.armed && !strcmp(usageAlarm.key, key)) {
+        usageAlarm = {};
+        return;
+    }
+    if (!line.resetSec) {
+        usageHintAt = millis();
+        return;
+    }
+    usageAlarm = {};
+    usageAlarm.armed = true;
+    snprintf(usageAlarm.key, sizeof(usageAlarm.key), "%s", key);
+    usageAlarm.dueAt = millis() + line.resetSec * 1000u;
+    usageAlarm.syncedAt = board.receivedAt;
+}
+
+lv_obj_t* createUsage() {
+    auto* root = screen("Model usage", Violet, Usage);
+    auto* box = panel(root, 230, 176, 78);
+    for (int i = 0; i < 5; ++i) {
+        usageRows[i] = lv_obj_create(box);
+        lv_obj_remove_style_all(usageRows[i]);
+        lv_obj_set_size(usageRows[i], 230, 32);
+        lv_obj_align(usageRows[i], LV_ALIGN_TOP_MID, 0, 2 + 33 * i);
+        lv_obj_add_flag(usageRows[i], LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(usageRows[i], onUsageTap, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+        usageName[i] = lv_label_create(usageRows[i]);
+        lv_obj_set_width(usageName[i], 118);
+        lv_label_set_long_mode(usageName[i], LV_LABEL_LONG_DOT);
+        lv_obj_set_style_text_font(usageName[i], &lv_font_montserrat_14, 0);
+        lv_obj_align(usageName[i], LV_ALIGN_LEFT_MID, 12, 0);
+        usageValue[i] = lv_label_create(usageRows[i]);
+        lv_obj_set_width(usageValue[i], 92);
+        lv_label_set_long_mode(usageValue[i], LV_LABEL_LONG_DOT);
+        lv_obj_set_style_text_font(usageValue[i], &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_align(usageValue[i], LV_TEXT_ALIGN_RIGHT, 0);
+        lv_obj_align(usageValue[i], LV_ALIGN_RIGHT_MID, -8, 0);
+    }
+    usageNote = footer(root);
+    return root;
+}
+
+void updateUsage(bool connected) {
+    const uint32_t now = millis();
+    syncUsageAlarm(now);
+    lockState();
+    const auto board = g_usage;
+    unlockState();
+    const bool fresh = connected && board.receivedAt && now - board.receivedAt <= 180000;
+    char name[48];
+    char value[28];
+    for (int i = 0; i < 5; ++i) {
+        name[0] = value[0] = '\0';
+        int color = Muted;
+        bool marked = false;
+        if (fresh && i < board.count) {
+            const auto& line = board.lines[i];
+            char key[40];
+            snprintf(key, sizeof(key), "%s|%s", line.provider, line.account);
+            marked = usageAlarm.armed && !strcmp(usageAlarm.key, key);
+            snprintf(name, sizeof(name), "%s%s %s", marked ? LV_SYMBOL_BELL " " : "", line.provider, line.account);
+            value[0] = '\0';
+            if (line.session >= 0) snprintf(value, sizeof(value), "%s %d%%", line.sessionName[0] ? line.sessionName : "now", line.session);
+            if (line.span >= 0) {
+                char span[16];
+                snprintf(span, sizeof(span), "%s%s %d%%", value[0] ? "  " : "", line.spanName[0] ? line.spanName : "span", line.span);
+                strncat(value, span, sizeof(value) - strlen(value) - 1);
+            }
+            if (!value[0]) snprintf(value, sizeof(value), "no %%");
+            const int hottest = line.span >= line.session ? line.span : line.session;
+            color = usageAlarm.ringing && marked ? Rose : marked || hottest >= 85 ? Amber : Teal;
+        }
+        const lv_opa_t shade = marked ? LV_OPA_20 : LV_OPA_TRANSP;
+        if (lv_obj_get_style_bg_opa(usageRows[i], LV_PART_MAIN) != shade) {
+            lv_obj_set_style_bg_opa(usageRows[i], shade, 0);
+            lv_obj_set_style_bg_color(usageRows[i], lv_color_hex(Amber), 0);
+            lv_obj_set_style_radius(usageRows[i], 10, 0);
+        }
+        setLabel(usageName[i], name);
+        setLabel(usageValue[i], value);
+        setTextColor(usageName[i], marked ? Amber : Ink);
+        setTextColor(usageValue[i], color);
+    }
+    char note[64];
+    const char* text = !connected ? "Waiting for Windows data" : "No provider usage yet";
+    if (fresh) {
+        if (usageAlarm.ringing) text = "Limit reset. Tap the row to clear";
+        else if (usageAlarm.armed) {
+            const uint32_t left = static_cast<int32_t>(usageAlarm.dueAt - now) > 0 ? usageAlarm.dueAt - now : 0;
+            char remain[16];
+            formatRemain(remain, sizeof(remain), left);
+            snprintf(note, sizeof(note), "%s left. Tap row to cancel", remain);
+            text = note;
+        } else if (usageHintAt && now - usageHintAt < 3000) text = "No reset time on that row";
+        else text = "Tap a row to alarm its reset";
+    }
+    setLabel(usageNote, text);
 }
 
 void updateTimer(uint32_t now) {

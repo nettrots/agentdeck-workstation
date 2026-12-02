@@ -11,9 +11,19 @@ function usbLink(publish, onCommand) {
   let rejectedPath;
   let device;
 
+  // The knob's USB reader discards a line that does not fit in its 4096-byte buffer.
+  const frameLimit = 3900;
+
+  function frameLine(frame) {
+    return JSON.stringify(frame) + '\n';
+  }
+
+  function writeLine(line) {
+    if (port?.isOpen && Buffer.byteLength(line) < frameLimit) port.write(line);
+  }
+
   function write(frame) {
-    const line = JSON.stringify(frame) + '\n';
-    if (port?.isOpen && Buffer.byteLength(line) < 4096) port.write(line);
+    writeLine(frameLine(frame));
   }
 
   function receive(chunk) {
@@ -89,7 +99,17 @@ function usbLink(publish, onCommand) {
     ready: () => ready,
     status: () => device ?? null,
     publish(sessions) {
-      if (ready) write({ type: 'sessions_list', sessions });
+      if (!ready) return;
+      const kept = new Set(['workstation-telemetry-v1', 'workstation-usage-v1']);
+      const metrics = sessions.filter(row => kept.has(row.id));
+      const cards = sessions.filter(row => !kept.has(row.id));
+      let count = cards.length;
+      let line;
+      do {
+        line = frameLine({ type: 'sessions_list', sessions: [...cards.slice(0, count), ...metrics] });
+        count -= 1;
+      } while (Buffer.byteLength(line) >= frameLimit && count >= 0);
+      writeLine(line);
     },
   };
 }

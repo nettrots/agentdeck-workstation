@@ -25,6 +25,32 @@ function normalizeAgent(value) {
   return /^[a-z][a-z0-9-]*$/.test(agent) ? agent : '';
 }
 
+// Orca's agent list has the last assistant sentence, not the chat's button widget.
+// A question followed by a short written list becomes the knob's choice line.
+function conversationPrompt(message) {
+  if (typeof message !== 'string') return { question: '', options: [] };
+  const text = message.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').trim().slice(0, 600);
+  if (!text) return { question: '', options: [] };
+  const lines = text.split(/\n+/).map(line => line.trim()).filter(Boolean);
+  const prose = [];
+  const options = [];
+  for (const line of lines) {
+    const match = line.match(/^(?:\d+[.)]|[-*])\s+(\S(?:.*\S)?)$/);
+    if (match && prose.length && options.length < 2 && match[1].length <= 28) {
+      options.push(match[1]);
+      continue;
+    }
+    if (options.length) break;
+    prose.push(line);
+  }
+  const body = prose.join(' ').replace(/\s+/g, ' ').trim();
+  const asked = body.includes('?');
+  return {
+    question: clean(body || text, asked && options.length >= 2 ? 58 : 90),
+    options: asked && options.length >= 2 ? options : [],
+  };
+}
+
 function orcaClient(binary = process.env.ORCA_CLI_COMMAND || 'orca') {
   async function command(args) {
     const { stdout } = await run(binary, [...args, '--environment', 'local', '--json'], {
@@ -49,7 +75,9 @@ function orcaClient(binary = process.env.ORCA_CLI_COMMAND || 'orca') {
       const id = `orca-${createHash('sha256').update(`${sourceId}:${pane}`).digest('hex').slice(0, 22)}`;
       const target = item.kind === 'terminal' && pane && worktree ? { kind: 'terminal', worktree, pane }
         : item.kind === 'chat' && worktree.includes('::') ? { kind: 'worktree', worktree } : undefined;
-      return [{ id, agent, project, status: statusFromOrca(item.state), orca: true, source: 'orca',
+      const prompt = item.kind === 'chat' ? conversationPrompt(item.lastAssistantMessage) : { question: '', options: [] };
+      return [{ id, agent, project, title: clean(item.title, 40), question: prompt.question,
+        options: prompt.options, status: statusFromOrca(item.state), orca: true, source: 'orca',
         model: clean(item.modelName ?? item.model, 64), updated, started: updated, target,
         action: target?.kind === 'terminal' ? 'Open terminal' : target ? 'Open worktree' : '' }];
     });
@@ -70,4 +98,4 @@ function orcaClient(binary = process.env.ORCA_CLI_COMMAND || 'orca') {
   return { sessions, open };
 }
 
-module.exports = { orcaClient, statusFromOrca };
+module.exports = { orcaClient, statusFromOrca, conversationPrompt };

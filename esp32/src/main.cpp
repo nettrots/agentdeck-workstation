@@ -92,6 +92,7 @@ static lv_obj_t* scrTimer = nullptr;
 static lv_obj_t* scrResources = nullptr;
 static lv_obj_t* scrWeather = nullptr;
 static lv_obj_t* scrPorts = nullptr;
+static lv_obj_t* scrUsage = nullptr;
 #endif
 
 static enum {
@@ -105,6 +106,7 @@ static enum {
     VIEW_RESOURCES,
     VIEW_WEATHER,
     VIEW_PORTS,
+    VIEW_USAGE,
 #endif
 } currentView = VIEW_SPLASH;
 #endif
@@ -849,16 +851,29 @@ static void settingsGesture(lv_event_t* e) {
 
 #if defined(BOARD_JC3636K518)
 static void navigateDesk(int delta) {
-    const decltype(currentView) views[] = {VIEW_HOME, VIEW_SESSIONS, VIEW_RESOURCES, VIEW_WEATHER, VIEW_PORTS, VIEW_TIMER, VIEW_SETTINGS};
-    lv_obj_t* const screens[] = {scrHome, scrSessions, scrResources, scrWeather, scrPorts, scrTimer, scrSettings};
+    const decltype(currentView) views[] = {VIEW_HOME, VIEW_USAGE, VIEW_SESSIONS, VIEW_RESOURCES, VIEW_WEATHER, VIEW_PORTS, VIEW_TIMER, VIEW_SETTINGS};
+    lv_obj_t* const screens[] = {scrHome, scrUsage, scrSessions, scrResources, scrWeather, scrPorts, scrTimer, scrSettings};
     constexpr int count = sizeof(views) / sizeof(views[0]);
     int index = 0;
     for (int i = 0; i < count; ++i) if (currentView == views[i]) index = i;
     index = (index + delta % count + count) % count;
     if (views[index] == currentView) return;
-    if (currentView == VIEW_SESSIONS) WorkDesk::cancelSessionTap();
     currentView = views[index];
     lv_screen_load(screens[index]);
+}
+
+static void navigateDeskWheel(int delta, bool connected) {
+    while (delta) {
+        if (currentView == VIEW_SESSIONS) {
+            delta = WorkDesk::updateSessions(connected, delta);
+            if (!delta) return;
+        }
+        const int direction = delta < 0 ? -1 : 1;
+        navigateDesk(direction);
+        delta -= direction;
+        if (currentView == VIEW_SESSIONS) WorkDesk::enterSessionsByWheel(direction);
+    }
+    if (currentView == VIEW_SESSIONS) WorkDesk::updateSessions(connected);
 }
 
 static void deskGesture(lv_event_t*) {
@@ -879,14 +894,16 @@ static void uiTask(void* param) {
     // Create screens
 #if defined(BOARD_JC3636K518)
     scrHome = WorkDesk::createHome();
-    scrSessions = WorkDesk::createSessions(navigateDesk);
+    scrSessions = WorkDesk::createSessions();
     scrTimer = WorkDesk::createTimer();
     scrResources = WorkDesk::createResources();
     scrWeather = WorkDesk::createWeather();
     scrPorts = WorkDesk::createPorts();
+    scrUsage = WorkDesk::createUsage();
     scrSettings = Screens::settingsCreate();
     WorkDesk::initWheel();
-    lv_obj_t* const screens[] = {scrHome, scrSessions, scrResources, scrWeather, scrPorts, scrTimer, scrSettings};
+    WorkDesk::initBatteryIndicator();
+    lv_obj_t* const screens[] = {scrHome, scrUsage, scrSessions, scrResources, scrWeather, scrPorts, scrTimer, scrSettings};
     for (auto* screen : screens) {
         lv_obj_add_event_cb(screen, deskGesture, LV_EVENT_GESTURE, nullptr);
     }
@@ -1139,15 +1156,7 @@ static void uiTask(void* param) {
         // Update current view
         uint32_t tView0 = micros();
 #if defined(BOARD_JC3636K518)
-        if (int delta = WorkDesk::readWheel()) {
-            const int direction = delta < 0 ? -1 : 1;
-            while (delta && currentView != VIEW_SESSIONS) {
-                navigateDesk(direction);
-                delta -= direction;
-                if (currentView == VIEW_SESSIONS) WorkDesk::enterSessionsByWheel(direction);
-            }
-            if (delta) WorkDesk::browseSessions(delta);
-        }
+        navigateDeskWheel(WorkDesk::readWheel(), connected);
 #endif
         switch (currentView) {
             case VIEW_AQUARIUM:
@@ -1165,7 +1174,6 @@ static void uiTask(void* param) {
                 WorkDesk::updateHome(connected);
                 break;
             case VIEW_SESSIONS:
-                WorkDesk::updateSessions(connected);
                 break;
             case VIEW_TIMER:
                 WorkDesk::updateTimer(now);
@@ -1178,6 +1186,9 @@ static void uiTask(void* param) {
                 break;
             case VIEW_PORTS:
                 WorkDesk::updatePorts(connected);
+                break;
+            case VIEW_USAGE:
+                WorkDesk::updateUsage(connected);
                 break;
 #endif
         }
