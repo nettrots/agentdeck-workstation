@@ -9,7 +9,7 @@
 | Open in Orca | Installed | Checked that a live Cursor row resolves to its exact terminal. For structured chats, the button targets the worktree. Opening a real terminal or worktree from the dashboard has not been exercised. |
 | Press and hold to open in Orca | Relay verified | A simulated knob press opened a live Cursor terminal and returned success. The same gesture opens the worktree for native chats. The physical long press has not been exercised. |
 | AgentDeck Wi-Fi link | Verified | The new firmware booted and registered directly with the Windows companion after the update. The knob reported five live roster entries, two working. |
-| Rotary navigation and horizontal swipes | Installed | Turn the wheel or tap the session card to browse. Swipe to change pages. Physical controls on this firmware update have not been retested. |
+| Rotary navigation and horizontal swipes | Included in firmware | The wheel stops at the ends of the Agents list. Double-tap the card at the first session for Home or at the last session for PC resources. With one or zero sessions, turn to choose a page and double-tap. Swipes also change pages. |
 | Agent sessions view | Installed | One large card shows project, agent, and color-coded status, with attention and working counts. Sessions are ordered by urgency. |
 | Round session ring | Included in firmware | Static, color-coded ticks show each session. The brighter, thicker tick follows the selection. The session card uses the same accent. |
 | PC resources | Included in firmware | CPU, memory, system-drive usage and free capacity are sampled on the local Windows PC. |

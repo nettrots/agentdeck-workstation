@@ -24,6 +24,7 @@ lv_obj_t* sessionStatus;
 lv_obj_t* sessionProject;
 lv_obj_t* sessionModel;
 lv_obj_t* position;
+lv_obj_t* sessionHint;
 lv_obj_t* statusRing[10];
 lv_obj_t* cardAccent;
 constexpr uint32_t statusColors[] = {Amber, Sky, Teal};
@@ -37,6 +38,13 @@ uint32_t feedbackAt;
 const char* feedback;
 bool openPending;
 int browseDelta;
+int wheelDirection = 1;
+int entryDirection;
+int edgeDirection;
+int tapDirection;
+uint32_t tappedAt;
+constexpr uint32_t DoubleTapMs = 350;
+void (*stepSessionPage)(int);
 lv_obj_t* clockLabel;
 lv_obj_t* timerNote;
 lv_obj_t* startLabel;
@@ -448,7 +456,8 @@ void updateHome(bool connected) {
     }
 }
 
-lv_obj_t* createSessions() {
+lv_obj_t* createSessions(void (*stepPage)(int)) {
+    stepSessionPage = stepPage;
     auto* root = screen("Agent sessions", Teal, Sessions);
     // Each tick follows the same clockwise order as the rotary selector.
     for (int i = 0; i < 10; ++i) {
@@ -477,12 +486,31 @@ lv_obj_t* createSessions() {
     WorkDeskTheme::panel(sessionCard);
     lv_obj_set_style_bg_color(sessionCard, lv_color_hex(0x32455e), LV_STATE_PRESSED);
     lv_obj_add_flag(sessionCard, LV_OBJ_FLAG_GESTURE_BUBBLE);
-    lv_obj_add_event_cb(sessionCard, [](lv_event_t*) { browseSessions(1); }, LV_EVENT_SHORT_CLICKED, nullptr);
+    lv_obj_add_event_cb(sessionCard, [](lv_event_t*) {
+        if (!edgeDirection) {
+            ++browseDelta;
+            return;
+        }
+        const uint32_t now = millis();
+        if (tapDirection == edgeDirection && now - tappedAt <= DoubleTapMs) {
+            cancelSessionTap();
+            stepSessionPage(edgeDirection);
+            return;
+        }
+        tapDirection = edgeDirection;
+        tappedAt = now;
+    }, LV_EVENT_SHORT_CLICKED, nullptr);
     lv_obj_add_event_cb(sessionCard, [](lv_event_t*) {
         snprintf(pressedId, sizeof(pressedId), "%s", selectedId);
     }, LV_EVENT_PRESSED, nullptr);
-    lv_obj_add_event_cb(sessionCard, [](lv_event_t*) { pressedId[0] = '\0'; }, LV_EVENT_GESTURE, nullptr);
-    lv_obj_add_event_cb(sessionCard, openSelected, LV_EVENT_LONG_PRESSED, nullptr);
+    lv_obj_add_event_cb(sessionCard, [](lv_event_t*) {
+        cancelSessionTap();
+        pressedId[0] = '\0';
+    }, LV_EVENT_GESTURE, nullptr);
+    lv_obj_add_event_cb(sessionCard, [](lv_event_t* event) {
+        cancelSessionTap();
+        openSelected(event);
+    }, LV_EVENT_LONG_PRESSED, nullptr);
     cardAccent = lv_obj_create(sessionCard);
     lv_obj_remove_style_all(cardAccent);
     lv_obj_set_clickable(cardAccent, false);
@@ -499,13 +527,25 @@ lv_obj_t* createSessions() {
     lv_obj_set_style_text_color(sessionModel, lv_color_hex(Muted), 0);
     position = centered(root, 265, 212);
     lv_obj_set_style_text_color(position, lv_color_hex(Ink), 0);
-    auto* swipeHint = centered(root, 289, 190);
-    setTextColor(swipeHint, Muted);
-    lv_label_set_text_static(swipeHint, "Swipe for more screens");
+    sessionHint = centered(root, 289, 212);
+    lv_obj_set_style_text_font(sessionHint, &lv_font_montserrat_12, 0);
+    setTextColor(sessionHint, Muted);
     return root;
 }
 
-void browseSessions(int delta) { browseDelta += delta % 10; }
+void browseSessions(int delta) {
+    cancelSessionTap();
+    wheelDirection = delta < 0 ? -1 : 1;
+    browseDelta = std::clamp(delta, -10, 10);
+}
+
+void enterSessionsByWheel(int direction) {
+    cancelSessionTap();
+    wheelDirection = direction;
+    entryDirection = direction;
+}
+
+void cancelSessionTap() { tapDirection = 0; }
 
 void updateSessions(bool connected) {
     char status[56] = "No sessions";
@@ -537,8 +577,16 @@ void updateSessions(bool connected) {
             waiting += priority == 0;
         }
     }
-    if (count && connected) {
-        selected = (selected + browseDelta % count + count) % count;
+    const int visibleCount = connected ? count : 0;
+    const int base = entryDirection < 0 ? std::max(0, visibleCount - 1) : entryDirection > 0 ? 0 : selected;
+    const int shownEdge = visibleCount < 2 ? wheelDirection : base == 0 ? -1 : base == visibleCount - 1 ? 1 : 0;
+    if (tapDirection && tapDirection != shownEdge) cancelSessionTap();
+    if (tapDirection && now - tappedAt > DoubleTapMs) {
+        ++browseDelta;
+        cancelSessionTap();
+    }
+    if (visibleCount) {
+        selected = std::clamp(base + browseDelta, 0, visibleCount - 1);
         const auto& session = g_state.sessions[order[selected]];
         mode = priorityOf(session);
         snprintf(selectedId, sizeof(selectedId), "%s", session.id);
@@ -552,6 +600,8 @@ void updateSessions(bool connected) {
         snprintf(model, sizeof(model), "%s", session.modelName);
     }
     unlockState();
+    entryDirection = 0;
+    edgeDirection = visibleCount < 2 ? wheelDirection : selected == 0 ? -1 : selected == visibleCount - 1 ? 1 : 0;
     static uint8_t lastTickModes[10] = {};
     for (int i = 0; i < 10; ++i) {
         const uint8_t tickMode = connected && i < count ? 1 + ringModes[i] + (i == selected ? 3 : 0) : 0;
@@ -581,6 +631,8 @@ void updateSessions(bool connected) {
         openKind == 'T' ? "Hold to open" : openKind == 'W' ? "Hold for worktree" : "Turn or tap");
     else text[0] = '\0';
     setLabel(position, text);
+    setLabel(sessionHint, edgeDirection < 0 ? "Double-tap card for Home" :
+             edgeDirection > 0 ? "Double-tap card for PC resources" : "Swipe for more screens");
     static uint8_t lastMode = 255;
     if (mode != lastMode) {
         const auto accent = lv_color_hex(statusColors[mode]);

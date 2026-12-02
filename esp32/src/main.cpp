@@ -856,6 +856,7 @@ static void navigateDesk(int delta) {
     for (int i = 0; i < count; ++i) if (currentView == views[i]) index = i;
     index = (index + delta % count + count) % count;
     if (views[index] == currentView) return;
+    if (currentView == VIEW_SESSIONS) WorkDesk::cancelSessionTap();
     currentView = views[index];
     lv_screen_load(screens[index]);
 }
@@ -878,7 +879,7 @@ static void uiTask(void* param) {
     // Create screens
 #if defined(BOARD_JC3636K518)
     scrHome = WorkDesk::createHome();
-    scrSessions = WorkDesk::createSessions();
+    scrSessions = WorkDesk::createSessions(navigateDesk);
     scrTimer = WorkDesk::createTimer();
     scrResources = WorkDesk::createResources();
     scrWeather = WorkDesk::createWeather();
@@ -1138,9 +1139,14 @@ static void uiTask(void* param) {
         // Update current view
         uint32_t tView0 = micros();
 #if defined(BOARD_JC3636K518)
-        if (const int delta = WorkDesk::readWheel()) {
-            if (currentView == VIEW_SESSIONS) WorkDesk::browseSessions(delta);
-            else navigateDesk(delta);
+        if (int delta = WorkDesk::readWheel()) {
+            const int direction = delta < 0 ? -1 : 1;
+            while (delta && currentView != VIEW_SESSIONS) {
+                navigateDesk(direction);
+                delta -= direction;
+                if (currentView == VIEW_SESSIONS) WorkDesk::enterSessionsByWheel(direction);
+            }
+            if (delta) WorkDesk::browseSessions(delta);
         }
 #endif
         switch (currentView) {
