@@ -15,6 +15,8 @@ const instance = `workstation-${randomUUID()}`;
 const actionNonce = randomUUID();
 const orca = orcaClient(config.orcaPath);
 const screen = fs.readFileSync(path.join(__dirname, 'dashboard.html'));
+const bluetoothScript = fs.readFileSync(path.join(__dirname, 'bluetooth.js'));
+const bluetoothClients = new Set();
 const telemetry = workstationTelemetry(config.weather, publish);
 const usb = process.argv[2]?.toUpperCase() === 'USB' ? require('./usb.cjs').usbLink(publish, openFromKnob) : undefined;
 const labels = { claude: 'Claude', copilot: 'Copilot' };
@@ -45,9 +47,7 @@ function knobRows() {
   return snapshot().filter(row => row.status !== 'done' || Date.now() - row.updated < 15 * 60 * 1000).slice(0, 10);
 }
 
-function publish() {
-  const wifi = acknowledged && socket?.readyState === WebSocket.OPEN;
-  if (!wifi && !usb?.ready()) return;
+function deviceRows() {
   const rows = knobRows().map(row => ({
     id: row.id, alive: true, controllable: false, answerable: false,
     agentType: row.agent === 'claude' ? 'claude-code' : row.agent === 'copilot' ? 'github-copilot' :
@@ -63,8 +63,21 @@ function publish() {
   }));
   const metrics = telemetry.row();
   if (metrics) rows.push(metrics);
+  return rows;
+}
+
+function publish() {
+  const wifi = acknowledged && socket?.readyState === WebSocket.OPEN;
+  if (!wifi && !usb?.ready() && !bluetoothClients.size) return;
+  const rows = deviceRows();
   if (wifi) socket.send(JSON.stringify({ type: 'relay_sessions', sessions: rows }));
   usb?.publish(rows);
+  if (bluetoothClients.size) {
+    const line = JSON.stringify({ type: 'sessions_list', sessions: rows }) + '\n';
+    for (const client of bluetoothClients) {
+      if (client.writableLength < 32768) client.write(line);
+    }
+  }
 }
 
 async function openFromKnob(message) {
@@ -178,9 +191,35 @@ const server = http.createServer(async (req, res) => {
       'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY' });
     return res.end(screen);
   }
+  if (req.method === 'GET' && req.url === '/bluetooth.js') {
+    res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff' });
+    return res.end(bluetoothScript);
+  }
   if (req.method === 'GET' && req.url === '/status') {
     return respond(res, 200, { relay: acknowledged, usb: usb?.status(), orca: orcaStatus, companionPort: config.companionPort,
       sessions: snapshot().map(({ target, ...display }) => display), activity, actionNonce });
+  }
+  if (req.url === '/bluetooth') {
+    if (req.headers['x-workstation-action'] !== actionNonce) return respond(res, 403, {});
+    if (req.method === 'GET') {
+      if (bluetoothClients.size >= 2) return respond(res, 409, {});
+      res.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' });
+      res.once('close', () => bluetoothClients.delete(res));
+      bluetoothClients.add(res);
+      res.write(JSON.stringify({ type: 'sessions_list', sessions: deviceRows() }) + '\n');
+      return;
+    }
+    if (req.method !== 'POST' || req.headers.origin !== `http://${req.headers.host}`) return respond(res, 403, {});
+    let body = '';
+    try {
+      for await (const chunk of req) {
+        body += chunk;
+        if (body.length > 400) return respond(res, 413, {});
+      }
+      await openFromKnob(JSON.parse(body));
+      return respond(res, 200, {});
+    } catch { return respond(res, 400, {}); }
   }
   if (req.method === 'POST' && req.url?.startsWith('/open/')) {
     if (req.headers.origin !== `http://${req.headers.host}` || req.headers['x-workstation-action'] !== actionNonce) {

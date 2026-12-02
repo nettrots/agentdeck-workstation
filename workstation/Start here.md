@@ -31,6 +31,13 @@ Connect the knob with its USB data cable and run `./Pair-AgentDeck-Knob.ps1` onc
 
 To switch modes, close Workstation, stop AgentDeck with `npx.cmd --yes --package @agentdeck/bridge@2.1.6 agentdeck daemon stop`, then follow the steps for the new mode. A previous successful Wi-Fi pairing can be reused on the same PC and network. Weather uses the PC's internet connection in both modes.
 
+### Bluetooth setup
+
+1. Start AgentDeck with the USB section's `--loopback` command. Start Workstation with `& "$env:LOCALAPPDATA\AgentDeckWorkstation\Start Workstation.cmd"`.
+2. Give the knob USB power. On its **Settings** screen, tap **Enable Bluetooth** and leave the six-digit PIN visible for pairing.
+3. In desktop Chrome or Edge, open the [Workstation dashboard](http://127.0.0.1:9251/) and click **Connect Bluetooth**. Choose **Vince Knob** and enter the PIN in the Windows prompt. Leave the tab open during Bluetooth use.
+4. The sessions page shows **BLUETOOTH CONNECTED**. After a reboot, choose **Connect Bluetooth** again to reconnect. To move the knob to a different PC, hold the Bluetooth button in Settings to clear its saved Bluetooth pairing, then tap **Enable Bluetooth** again.
+
 The installer defaults to AgentDeck port `9120`. If your companion uses a different port, pass `-CompanionPort` to the installer and `-BridgePort` to the pairing helper with that port number.
 
 To enable weather, pass `-WeatherCity 'New York City' -WeatherLatitude 40.71 -WeatherLongitude -74.01` to the installer, substituting your city and coordinates. Restart Workstation after a location change. Forecasts use [Open-Meteo](https://open-meteo.com/en/docs). When it is unavailable, U.S. locations use the remaining hours in the [National Weather Service forecast](https://www.weather.gov/documentation/services-web-api).

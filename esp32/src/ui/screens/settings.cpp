@@ -10,6 +10,7 @@
 #if defined(BOARD_JC3636K518)
 #include "work_desk_theme.h"
 #include "../../net/serial_client.h"
+#include "../../net/workstation_ble.h"
 #endif
 
 static lv_obj_t* screen = nullptr;
@@ -17,6 +18,9 @@ static lv_obj_t* lblWifi = nullptr;
 static lv_obj_t* lblBridge = nullptr;
 static lv_obj_t* slider = nullptr;
 static lv_obj_t* lblBrightVal = nullptr;
+#if defined(BOARD_JC3636K518)
+static lv_obj_t* lblBluetooth = nullptr;
+#endif
 
 static void onWifiReset(lv_event_t* e) {
     Net::wifiReset();
@@ -189,7 +193,17 @@ lv_obj_t* settingsCreate() {
     lv_obj_align(sliderRow, LV_ALIGN_TOP_MID, 0, 191);
     lv_obj_align(btnReset, LV_ALIGN_TOP_MID, -52, 235);
     lv_obj_align(btnReboot, LV_ALIGN_TOP_MID, 68, 235);
-    lv_obj_align(lblVer, LV_ALIGN_TOP_MID, 0, 287);
+    lv_obj_set_hidden(lblVer, true);
+    auto* bluetooth = lv_button_create(screen);
+    lv_obj_set_size(bluetooth, 168, 32);
+    lv_obj_align(bluetooth, LV_ALIGN_TOP_MID, 0, 276);
+    WorkDeskTheme::panel(bluetooth, 0x665697);
+    lblBluetooth = lv_label_create(bluetooth);
+    lv_obj_set_style_text_font(lblBluetooth, &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_color(lblBluetooth, lv_color_hex(WorkDeskTheme::Violet), 0);
+    lv_obj_center(lblBluetooth);
+    lv_obj_add_event_cb(bluetooth, [](lv_event_t*) { Net::workstationBleToggle(); }, LV_EVENT_SHORT_CLICKED, nullptr);
+    lv_obj_add_event_cb(bluetooth, [](lv_event_t*) { Net::workstationBleForget(); }, LV_EVENT_LONG_PRESSED, nullptr);
     lv_obj_set_style_text_font(lblBright, &lv_font_montserrat_16, 0);
     lv_obj_set_style_bg_color(slider, lv_color_hex(WorkDeskTheme::Violet), LV_PART_INDICATOR);
     WorkDeskTheme::panel(btnReset, 0x9d607a);
@@ -228,6 +242,8 @@ void settingsUpdate() {
 #if defined(BOARD_JC3636K518)
     if (Net::serialBridgeConnected()) {
         snprintf(buf, sizeof(buf), "Bridge: USB-C");
+    } else if (Net::workstationBleConnected()) {
+        snprintf(buf, sizeof(buf), "Bridge: Bluetooth");
     } else
 #endif
     if (g_state.wsConnected) {
@@ -241,6 +257,12 @@ void settingsUpdate() {
     }
     unlockState();
     if (std::strcmp(lv_label_get_text(lblBridge), buf) != 0) lv_label_set_text(lblBridge, buf);
+#if defined(BOARD_JC3636K518)
+    const auto pin = Net::workstationBlePin();
+    if (pin >= 0) snprintf(buf, sizeof(buf), "Pairing PIN %06ld", static_cast<long>(pin));
+    else snprintf(buf, sizeof(buf), "%s", Net::workstationBleEnabled() ? "Bluetooth on" : "Enable Bluetooth");
+    if (std::strcmp(lv_label_get_text(lblBluetooth), buf) != 0) lv_label_set_text(lblBluetooth, buf);
+#endif
 }
 
 }  // namespace Screens

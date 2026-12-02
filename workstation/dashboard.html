@@ -15,7 +15,7 @@ table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:9px 16px
 </head>
 <body><main>
 <header><h1>AgentDeck Workstation</h1><div class="links"><span class="pill" id="orca" role="status">Connecting to Orca</span><span class="pill" id="relay" role="status">Connecting to AgentDeck</span></div></header>
-<nav class="links" aria-label="AgentDeck views"><a id="history">Run history</a></nav>
+<nav class="links" aria-label="AgentDeck views"><a id="history">Run history</a><button id="bluetooth" type="button">Connect Bluetooth</button><span id="bluetooth-status" class="pill" role="status" hidden></span></nav>
 <section class="metrics" aria-label="Session counts">
   <div class="metric"><strong id="waiting">0</strong><span>Need attention</span></div>
   <div class="metric"><strong id="working">0</strong><span>Working</span></div>
@@ -30,7 +30,7 @@ table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:9px 16px
 <div class="empty" id="empty">Waiting for the first session update.</div><div class="notice" id="notice" role="status" hidden></div>
 </section>
 <details class="card"><summary>Recent activity</summary><table><thead><tr><th>Time</th><th>Agent</th><th>Project</th><th>Status</th></tr></thead><tbody id="activity"></tbody></table><div class="empty" id="activity-empty">Session changes will appear here.</div></details>
-</main><script>
+</main><script src="/bluetooth.js" defer></script><script>
 const get = id => document.getElementById(id);
 const agentNames = {claude:'Claude',copilot:'Copilot',codex:'Codex',cursor:'Cursor',grok:'Grok',opencode:'OpenCode',gemini:'Gemini'};
 const agentName = id => Object.hasOwn(agentNames,id) ? agentNames[id] : id.charAt(0).toUpperCase()+id.slice(1);

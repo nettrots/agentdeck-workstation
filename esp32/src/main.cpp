@@ -23,6 +23,9 @@
 #include "util/internal_reserve.h"
 #include "state/agent_state.h"
 #include "net/serial_client.h"
+#if defined(BOARD_JC3636K518)
+#include "net/workstation_ble.h"
+#endif
 #include "net/wifi_manager.h"
 #include "net/mdns_discovery.h"
 #include "net/ws_client.h"
@@ -349,11 +352,14 @@ static void networkTask(void* param) {
 
         // Drain UI-queued outbound commands (approve/deny, option select) on this
         // network core — UI callbacks must not touch the WS client directly.
+#if defined(BOARD_JC3636K518)
+        Net::workstationBlePoll();
+#endif
         Net::pumpOutbound();
 
         // Update combined connection status (serial OR wifi)
 #if defined(BOARD_JC3636K518)
-        bool conn = Net::serialBridgeConnected() || Net::wsConnected();
+        bool conn = Net::serialBridgeConnected() || Net::workstationBleConnected() || Net::wsConnected();
 #else
         bool conn = Net::serialConnected() || Net::wsConnected();
 #endif
@@ -411,7 +417,7 @@ static void networkTask(void* param) {
             const uint32_t nowMs = millis();
             RadioPark::Input park;
 #if defined(BOARD_JC3636K518)
-            park.serialPrimary = Net::serialBridgeConnected();
+            park.serialPrimary = Net::serialBridgeConnected() || Net::workstationBleConnected();
 #else
             park.serialPrimary = Net::serialConnected();
 #endif

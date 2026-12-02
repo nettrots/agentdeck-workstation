@@ -1,5 +1,8 @@
 #include "ws_client.h"
 #include "serial_client.h"
+#if defined(BOARD_JC3636K518)
+#include "workstation_ble.h"
+#endif
 #include "wifi_manager.h"
 #include "protocol.h"
 #include "config.h"
@@ -1032,6 +1035,10 @@ void pumpOutbound() {
         bool preferSerial = false;
 #if defined(BOARD_JC3636K518)
         preferSerial = Net::serialBridgeConnected();
+        if (!preferSerial && Net::workstationBleConnected()) {
+            Net::workstationBleSend(line);
+            continue;
+        }
 #endif
         if (connected && !preferSerial) ws.sendTXT(line);
         else Net::serialWriteJsonLine(line);  // serial bridge consumes line-delimited JSON
