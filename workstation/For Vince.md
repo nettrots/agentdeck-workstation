@@ -4,7 +4,7 @@ This round screen is a desk companion for the coding agents you run in Orca. The
 
 ## Set it up once
 
-1. Install [Node.js 22](https://nodejs.org/) or newer, and PowerShell 7.
+1. Install [Node.js 22](https://nodejs.org/) or newer, PowerShell 7, and Microsoft Edge. Edge is the small AgentDeck window.
 2. Install Orca and sign in to the accounts you want on the usage page.
 3. Unzip this kit. In PowerShell, open the folder and run the installer. This example uses New York City weather. Change the city, latitude, and longitude if you want another place.
 
