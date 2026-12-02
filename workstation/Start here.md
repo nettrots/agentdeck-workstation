@@ -19,7 +19,16 @@ Plug the knob directly into the PC with a USB-C data cable. Start AgentDeck in U
 npx.cmd --yes --package @agentdeck/bridge@2.1.6 agentdeck daemon start --loopback
 ```
 
-The sign-in task already runs USB mode. To watch it in a window instead, stop the task with `Stop-ScheduledTask -TaskName 'AgentDeck Workstation'`, then run `& "$env:LOCALAPPDATA\AgentDeckWorkstation\Start Workstation.cmd" USB`. The cable supplies power and data. The **Agent sessions** screen shows **USB CONNECTED** after Workstation attaches. If Windows does not see an ESP32 USB Serial Device, flip the USB-C plug at the knob and reconnect it.
+The sign-in tasks already run USB mode and open the AgentDeck window. The cable supplies power and data. The window says **Knob USB** and the port name when the connection is up. On the knob, **Agent sessions** shows **USB CONNECTED**. If Windows does not see an ESP32 USB Serial Device, flip the USB-C plug at the knob and reconnect it.
+
+To read the companion log in a console, stop the sign-in task so only one process owns the USB port:
+
+```powershell
+Stop-ScheduledTask -TaskName 'AgentDeck Workstation'
+& "$env:LOCALAPPDATA\AgentDeckWorkstation\Start Workstation.cmd" USB
+```
+
+Run `Start-ScheduledTask -TaskName 'AgentDeck Workstation'` when you want the sign-in task to own it again.
 
 ### Wi-Fi setup
 
@@ -29,16 +38,16 @@ Start AgentDeck in Wi-Fi mode:
 npx.cmd --yes --package @agentdeck/bridge@2.1.6 agentdeck daemon start --local
 ```
 
-Connect the knob with its USB data cable and run `./Pair-AgentDeck-Knob.ps1` once. Choose a 2.4 GHz network that can reach the PC. Start Workstation with `& "$env:LOCALAPPDATA\AgentDeckWorkstation\Start Workstation.cmd"`. Once paired, the knob can use a USB charger for power. Look for **WI-FI CONNECTED** on Agent sessions.
+Connect the knob with its USB data cable and run `./Pair-AgentDeck-Knob.ps1` once. Choose a 2.4 GHz network that can reach the PC. Leave the AgentDeck sign-in tasks running. Once paired, the knob can use a USB charger for power. Look for **WI-FI CONNECTED** on Agent sessions.
 
-To switch modes, close Workstation, stop AgentDeck with `npx.cmd --yes --package @agentdeck/bridge@2.1.6 agentdeck daemon stop`, then follow the steps for the new mode. A previous successful Wi-Fi pairing can be reused on the same PC and network. Weather uses the PC's internet connection in both modes.
+To switch AgentDeck modes, stop it with `npx.cmd --yes --package @agentdeck/bridge@2.1.6 agentdeck daemon stop`, then start the mode you want. The Workstation sign-in task can keep running. A previous successful Wi-Fi pairing can be reused on the same PC and network. Weather uses the PC's internet connection in both modes.
 
 ### Bluetooth setup
 
-1. Start AgentDeck with the USB section's `--loopback` command. Start Workstation with `& "$env:LOCALAPPDATA\AgentDeckWorkstation\Start Workstation.cmd"`.
+1. Start AgentDeck with the USB section's `--loopback` command. Leave the AgentDeck sign-in tasks running.
 2. Give the knob USB power. On its **Settings** screen, tap **Enable Bluetooth**. The knob restarts into Bluetooth mode. Open **Settings** again for the six-digit PIN.
 3. In Windows, open **Settings → Bluetooth & devices → Add device → Bluetooth**. Choose **Vince Knob** and enter the PIN shown on the knob. If the PIN has expired, enable Bluetooth again on the knob.
-4. In desktop Chrome or Edge, open the [Workstation dashboard](http://127.0.0.1:9251/), click **Connect Bluetooth**, and choose **Vince Knob**. Leave the tab open during Bluetooth use. The sessions page shows **BLUETOOTH CONNECTED**.
+4. Open the AgentDeck window from the Start menu, click **Connect Bluetooth**, and choose **Vince Knob**. Leave that window open during Bluetooth use. The sessions page shows **BLUETOOTH CONNECTED**.
 5. After a reboot, click **Connect Bluetooth** again to reconnect. Tap **Bluetooth on** in Settings to restart into Wi-Fi mode. To move the knob to a different PC, hold the Bluetooth button while Bluetooth mode is on to clear its saved pairing, then enable Bluetooth again.
 
 The installer defaults to AgentDeck port `9120`. If your companion uses a different port, pass `-CompanionPort` to the installer and `-BridgePort` to the pairing helper with that port number.
@@ -48,8 +57,8 @@ To enable weather, pass `-WeatherCity 'New York City' -WeatherLatitude 40.71 -We
 ## Use the knob after the firmware update
 
 - The knob greets Vince in a different language each day. The home forecast shows current conditions, precipitation chance, and the high and low. The daily word alternates between Filipino (Tagalog) and advanced English. Uppercase syllables mark stress in the pronunciation guide. Tap Byte the pixel cat for a brief reaction. [Diksiyonaryo.ph](https://diksiyonaryo.ph/word/salamat) · [Tagalog pronunciation](https://www.tagaloglang.com/basic/tagalog-pronunciation/) · [Cambridge English Dictionary](https://dictionary.cambridge.org/dictionary/english/ephemeral)
-- On **Agent sessions**, turn the wheel to browse chats. The card shows the chat name and one line for the agent's latest reply, or the written choices when that reply asks a question. The knob lists Orca sessions. Windows Claude and Copilot hook reports stay on the dashboard and leave it about 8 minutes after they stop reporting, unless one is waiting for permission. Keep turning past the first session for Home or past the last session for PC resources. Each colored tick around the dial is a session, with the thicker tick marking your selection. Amber means attention, blue means working, and green means ready or finished.
-- Press and hold a card marked **Hold to open** to focus its Orca terminal, or **Hold for worktree** to open the worktree containing a native Orca chat. The Windows companion must be running. The dashboard can stay closed.
+- On **Agent sessions**, turn the wheel to browse chats. The card shows the chat name and one line for the agent's latest reply, or the written choices when that reply asks a question. The knob lists Orca sessions. Windows Claude and Copilot hook reports stay in the AgentDeck window and leave it about 8 minutes after they stop reporting, unless one is waiting for permission. Keep turning past the first session for Model usage, or past the last session for PC resources. Each colored tick around the dial is a session, with the thicker tick marking your selection. Amber means attention, blue means working, and green means ready or finished.
+- Press and hold a card marked **Hold to open** to focus its Orca terminal, or **Hold for worktree** to open the worktree containing a native Orca chat. The Windows companion must be running. The AgentDeck window can stay closed.
 - Swipe sideways to switch between Home, Model usage, Agent sessions, PC resources, Weather, Dev ports, Focus timer, and Settings. The highlighted marker at the bottom shows your place. The wheel switches pages when you are off Agent sessions.
 - Every page shows a status row at the top: battery, then the live link, then session counts. **EXT** means external power. The link is teal for USB, violet for Bluetooth, blue for Wi-Fi, and an amber warning when no companion is attached. A bell with a number counts sessions that need you. A bell with no number means a usage window you armed has reset. A play mark counts sessions that are working. The brightness slider is in **Settings**.
 - **Model usage** is the second page. It lists the provider windows and model buckets Orca reports with a used percent, including extra accounts. Orca does not send a separate row for every model name. Where a provider reports buckets, such as Cursor Models, those names are the rows. Tap a row to arm a reset alarm for its soonest window, tap it again to cancel, and tap it when the bell is on to clear the alarm. This knob has no speaker, so the alarm is the top bell on every page. The page refreshes about once a minute.
@@ -60,6 +69,6 @@ To enable weather, pass `-WeatherCity 'New York City' -WeatherLatitude 40.71 -We
 
 ## Files and recovery
 
-The included factory-format firmware image targets the Guition JC3636K518C rotary model. Keep it with this kit for reinstalls. The original Claude settings backup is in `%LOCALAPPDATA%\AgentDeckWorkstation\backups` on each PC where the installer runs. The browser’s recent activity is available while the Workstation process is running.
+The included factory-format firmware image targets the Guition JC3636K518C rotary model. Keep it with this kit for reinstalls. The original Claude settings backup is in `%LOCALAPPDATA%\AgentDeckWorkstation\backups` on each PC where the installer runs. Recent activity is in the AgentDeck window while you are signed in.
 
 [AgentDeck CLI guide](https://github.com/puritysb/AgentDeck/blob/master/docs/cli.md) · [Copilot CLI hooks](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/use-hooks) · [Orca hooks](https://orca.dev/docs/agents/hooks-memory)
