@@ -3,6 +3,7 @@
 #include "work_desk_theme.h"
 #include <Arduino.h>
 #include <algorithm>
+#include <esp_timer.h>
 #include <esp_random.h>
 #include <time.h>
 #include "../../../boards/board_config.h"
@@ -145,28 +146,41 @@ constexpr uint32_t petBackground = 0x172237;
 // 48 RGB565 pixels per row gives a 96-byte stride, aligned for this display.
 alignas(32) uint16_t petPixels[petWidth * petHeight];
 
-struct Channel {
-    int pin;
-    int step;
-    uint32_t lowSince;
-};
-Channel clockwise{BOARD_PIN_KNOB_CW, 1, 0};
-Channel counterclockwise{BOARD_PIN_KNOB_CCW, -1, 0};
+// GPIO8 pulses for a clockwise detent and GPIO7 for counterclockwise, but one
+// physical click drives both pins a few milliseconds apart. Counting each
+// falling edge steps the page and then steps it back. Sample both levels
+// instead. A detent counts once: the first level that holds for 2 ms with
+// exactly one pin low, after both pins were high. The rest of that click,
+// including both pins low, is ignored until the knob is idle again.
 portMUX_TYPE wheelLock = portMUX_INITIALIZER_UNLOCKED;
 volatile int wheelDelta;
+esp_timer_handle_t wheelTimer;
+uint8_t wheelCandidate = 0b11;
+int wheelCandidateMs = 0;
+bool wheelIdle = true;
 
-// The K518 directional switch pulses one channel per detent.
-void IRAM_ATTR onWheelEdge(void* argument) {
-    auto* channel = static_cast<Channel*>(argument);
-    uint32_t now = micros();
-    if (!digitalRead(channel->pin)) {
-        channel->lowSince = now;
-    } else if (channel->lowSince && now - channel->lowSince >= 1500) {
-        channel->lowSince = 0;
-        portENTER_CRITICAL_ISR(&wheelLock);
-        wheelDelta += channel->step;
-        portEXIT_CRITICAL_ISR(&wheelLock);
+void sampleWheel(void*) {
+    const uint8_t levels = (digitalRead(BOARD_PIN_KNOB_CW) ? 0b10 : 0) | (digitalRead(BOARD_PIN_KNOB_CCW) ? 0b01 : 0);
+    if (levels != wheelCandidate) {
+        wheelCandidate = levels;
+        wheelCandidateMs = 1;
+        return;
     }
+    if (wheelCandidateMs < 2) {
+        if (++wheelCandidateMs < 2) return;
+    } else {
+        return;
+    }
+    if (levels == 0b11) {
+        wheelIdle = true;
+        return;
+    }
+    if (!wheelIdle) return;
+    wheelIdle = false;
+    if (levels == 0b00) return;
+    portENTER_CRITICAL(&wheelLock);
+    wheelDelta += levels == 0b01 ? 1 : -1;
+    portEXIT_CRITICAL(&wheelLock);
 }
 
 lv_obj_t* screen(const char* title, uint32_t accent, int page) {
@@ -341,11 +355,11 @@ void changeLength(lv_event_t*) {
 }
 
 void initWheel() {
-    Channel* const channels[] = {&clockwise, &counterclockwise};
-    for (auto* channel : channels) {
-        pinMode(channel->pin, INPUT_PULLUP);
-        attachInterruptArg(channel->pin, onWheelEdge, channel, CHANGE);
-    }
+    pinMode(BOARD_PIN_KNOB_CW, INPUT_PULLUP);
+    pinMode(BOARD_PIN_KNOB_CCW, INPUT_PULLUP);
+    const esp_timer_create_args_t timer{.callback = sampleWheel, .name = "knob"};
+    esp_timer_create(&timer, &wheelTimer);
+    esp_timer_start_periodic(wheelTimer, 1000);
 }
 
 int readWheel() {
@@ -424,7 +438,10 @@ void initBatteryIndicator() {
     auto* timer = lv_timer_create([](lv_timer_t*) {
         int total = 0;
         for (int i = 0; i < 8; ++i) total += analogReadMilliVolts(BOARD_PIN_BATTERY);
-        const int mv = total / 4;
+        const int sample = total / 4;
+        static int smoothMv = 0;
+        smoothMv = smoothMv == 0 ? sample : (smoothMv * 7 + sample) / 8;
+        const int mv = smoothMv;
         static bool logged = false;
         if (!logged) {
             Serial.printf("[Battery] power rail %d mV\n", mv);
@@ -449,7 +466,12 @@ void initBatteryIndicator() {
                 }
                 break;
             }
-            percent = (percent + 2) / 5 * 5;
+            // One shared label. Hold the shown 5% step until the cell is a
+            // full step away, so ADC noise does not flip 70 and 75 by screen.
+            const int rounded = (percent + 2) / 5 * 5;
+            static int shown = -1;
+            if (shown < 0 || percent <= shown - 5 || percent >= shown + 5) shown = rounded;
+            percent = shown;
             const char* symbol = percent >= 85 ? LV_SYMBOL_BATTERY_FULL : percent >= 65 ? LV_SYMBOL_BATTERY_3 :
                                  percent >= 35 ? LV_SYMBOL_BATTERY_2 : percent >= 10 ? LV_SYMBOL_BATTERY_1 : LV_SYMBOL_BATTERY_EMPTY;
             char text[20];
