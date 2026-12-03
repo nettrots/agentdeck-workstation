@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Instructions for an AI working in this private repository. The product is the Vince Knob: a Guition JC3636K518C (Waveshare ESP32-S3-Knob-Touch-LCD-1.8) running the Workstation firmware, plus the Windows companion in `workstation/`.
+Instructions for an AI working in this repository. The product is the Vince Knob: a Guition JC3636K518C (Waveshare ESP32-S3-Knob-Touch-LCD-1.8) running the Workstation firmware, plus the Windows companion in `workstation/`.
 
 Read [README.md](README.md) for the human setup guide, [workstation/For Vince.md](workstation/For%20Vince.md) before changing what Vince is told, and [workstation/Start here.md](workstation/Start%20here.md) before changing install steps. Update those files in the same change when behavior Vince can see changes. Rebuild `downloads/AgentDeck-Workstation-Windows.zip` when a file inside the kit changes. Push only when the owner asks.
 
@@ -49,6 +49,7 @@ Knob screens are compiled into the firmware. The Windows dashboard does not draw
 6. The battery, link, bell, and play marks are one row on `lv_layer_top()`, created by `initBatteryIndicator()`. They are not per-screen widgets.
 7. A control that must be dragged, such as the brightness slider, needs `LV_OBJ_FLAG_GESTURE_BUBBLE` removed. Otherwise a drag is a page swipe. Tappable rows should keep the flag so a sideways swipe still changes pages.
 8. The session card is one name and one ellipsized detail line. Do not stack a second detail line on top of it.
+9. Home greetings and the word of the day are the three arrays at the top of `work_desk.cpp`. Follow [docs/greeting-note-session.md](docs/greeting-note-session.md). Do not change the day math unless asked.
 
 Provider usage is not a list of model names. `workstation/usage.cjs` walks `orca account list --json` and keeps rows that have a used percent, plus named buckets such as Cursor Models. The wire is one `workstation-usage-v1` row. `esp32/src/net/protocol.cpp` parses it into `UsageBoard` in `esp32/src/state/workstation_telemetry.h`. A row tap arms one silent reset alarm. Empty name fields on that wire are `-`.
 
