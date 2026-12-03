@@ -22,6 +22,8 @@
 #define BOARD_PIN_KNOB_CW     8
 #define BOARD_PIN_KNOB_CCW    7
 #define BOARD_PIN_BATTERY     1  // ADC1 channel 0, 2:1 power-rail divider
+#define BOARD_PIN_HAPTIC_EN   38 // DRV2605L enable. Low: the chip answers but the motor stays off.
+#define BOARD_HAPTIC_ADDR     0x5A
 
 #define BOARD_ROTATION       0
 #define BOARD_INVERT         false

@@ -65,12 +65,14 @@
 #include "camera/photo_capture.h"
 #else
 #include "ui/display.h"
+#include "ui/haptic.h"
 #include "ui/screens/splash.h"
 #include "ui/screens/aquarium.h"
 #include "ui/screens/settings.h"
 #include "ui/screens/permission.h"
 #if defined(BOARD_JC3636K518)
 #include "ui/screens/work_desk.h"
+#include "ui/audio_link.h"
 #endif
 #endif
 
@@ -93,6 +95,7 @@ static lv_obj_t* scrResources = nullptr;
 static lv_obj_t* scrWeather = nullptr;
 static lv_obj_t* scrPorts = nullptr;
 static lv_obj_t* scrUsage = nullptr;
+static lv_obj_t* scrMusic = nullptr;
 #endif
 
 static enum {
@@ -107,6 +110,7 @@ static enum {
     VIEW_WEATHER,
     VIEW_PORTS,
     VIEW_USAGE,
+    VIEW_MUSIC,
 #endif
 } currentView = VIEW_SPLASH;
 #endif
@@ -851,8 +855,8 @@ static void settingsGesture(lv_event_t* e) {
 
 #if defined(BOARD_JC3636K518)
 static void navigateDesk(int delta) {
-    const decltype(currentView) views[] = {VIEW_HOME, VIEW_USAGE, VIEW_SESSIONS, VIEW_RESOURCES, VIEW_WEATHER, VIEW_PORTS, VIEW_TIMER, VIEW_SETTINGS};
-    lv_obj_t* const screens[] = {scrHome, scrUsage, scrSessions, scrResources, scrWeather, scrPorts, scrTimer, scrSettings};
+    const decltype(currentView) views[] = {VIEW_HOME, VIEW_USAGE, VIEW_SESSIONS, VIEW_RESOURCES, VIEW_WEATHER, VIEW_PORTS, VIEW_TIMER, VIEW_MUSIC, VIEW_SETTINGS};
+    lv_obj_t* const screens[] = {scrHome, scrUsage, scrSessions, scrResources, scrWeather, scrPorts, scrTimer, scrMusic, scrSettings};
     constexpr int count = sizeof(views) / sizeof(views[0]);
     int index = 0;
     for (int i = 0; i < count; ++i) if (currentView == views[i]) index = i;
@@ -864,6 +868,7 @@ static void navigateDesk(int delta) {
 
 static void navigateDeskWheel(int delta, bool connected) {
     while (delta) {
+        Haptic::detent();
         if (currentView == VIEW_SESSIONS) {
             delta = WorkDesk::updateSessions(connected, delta);
             if (!delta) return;
@@ -900,10 +905,12 @@ static void uiTask(void* param) {
     scrWeather = WorkDesk::createWeather();
     scrPorts = WorkDesk::createPorts();
     scrUsage = WorkDesk::createUsage();
+    scrMusic = AudioLink::createScreen();
     scrSettings = Screens::settingsCreate();
+    AudioLink::init();
     WorkDesk::initWheel();
     WorkDesk::initBatteryIndicator();
-    lv_obj_t* const screens[] = {scrHome, scrUsage, scrSessions, scrResources, scrWeather, scrPorts, scrTimer, scrSettings};
+    lv_obj_t* const screens[] = {scrHome, scrUsage, scrSessions, scrResources, scrWeather, scrPorts, scrTimer, scrMusic, scrSettings};
     for (auto* screen : screens) {
         lv_obj_add_event_cb(screen, deskGesture, LV_EVENT_GESTURE, nullptr);
     }
@@ -1156,6 +1163,7 @@ static void uiTask(void* param) {
         // Update current view
         uint32_t tView0 = micros();
 #if defined(BOARD_JC3636K518)
+        AudioLink::poll();
         navigateDeskWheel(WorkDesk::readWheel(), connected);
 #endif
         switch (currentView) {
@@ -1189,6 +1197,9 @@ static void uiTask(void* param) {
                 break;
             case VIEW_USAGE:
                 WorkDesk::updateUsage(connected);
+                break;
+            case VIEW_MUSIC:
+                AudioLink::update();
                 break;
 #endif
         }

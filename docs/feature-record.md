@@ -10,7 +10,7 @@
 | Press and hold to open in Orca | Relay verified | A simulated knob press opened a live Cursor terminal and returned success. The same gesture opens the worktree for native chats. The physical long press has not been exercised. |
 | AgentDeck Wi-Fi link | Verified | The new firmware booted and registered directly with the Windows companion after the update. The knob reported five live roster entries, two working. |
 | Rotary navigation and horizontal swipes | Installed | The wheel turns through the Agents list and continues to the previous or next page past either end. Swipes also change pages. The physical wheel still needs a hands-on check. |
-| Battery and brightness | Installed | All eight pages share a top row: battery estimate or external power, the live USB, Bluetooth, or Wi-Fi link, and counts for sessions that need attention or are working. A bell with no number is a usage-reset alarm. Settings adjusts the knob backlight with PWM. |
+| Battery and brightness | Installed | All nine pages share a top row: battery estimate or external power, the live USB, Bluetooth, or Wi-Fi link, and counts for sessions that need attention or are working. A bell with no number is a usage-reset alarm. Settings adjusts the knob backlight with PWM. |
 | Model usage | Installed | The second page lists provider windows and named buckets from `orca account list`, capped at five rows. A live encode showed Codex, Grok, Cursor Models, and an AntiGravity account count. Claude stays hidden until Orca reports a percent. |
 | Usage reset alarm | Installed | Tap a usage row to arm the soonest reset, tap again to cancel, and tap while the bell is lit to clear it. The board has no speaker, so the alarm is the status bell. |
 | Agent sessions view | Installed | One large card shows the chat name, agent, and color-coded status, plus the latest assistant line and up to two choices when that line asks a question. Sessions are ordered by urgency. |
@@ -19,6 +19,8 @@
 | Weather | Configured for New York City on this PC | Current temperature and conditions, today's high and low, and precipitation chance in a round-screen layout. The handoff installer accepts a location. |
 | Local dev ports | Included in firmware | Tracks whether ports 3000, 5173, 8000, and 8080 are listening on the PC. |
 | 5- and 25-minute focus timer | Installed | Includes start, pause, reset, and completion indication. |
+| Vibration | Installed | Each counted detent and each finger-down buzzes the DRV2605L. The usage alarm stays silent. |
+| Music page | Installed | The page before Settings shows a phone track and Prev, Play, and Next. Audio comes out of the headphone jack. The wheel still changes pages and does not set volume. |
 | Round Wi-Fi and display settings | Installed | Centered Wi-Fi and bridge details, brightness, and reset and reboot buttons. Checked fit against the 360 × 360 circular area and verified the knob reconnected after the flash. |
 | Windows handoff kit | Ready | Includes setup files, Vince's gift note, pairing helper, and board-specific firmware. At sign-in the companion starts without a terminal and a small Edge app window opens with the dashboard and knob controls. |
 | Six-screen visual refresh | Included in firmware | Larger Montserrat headings, a shared gradient background and page markers, color-coded live gauges, a countdown ring, and grouped settings. Animations run on page entry or metric updates. |

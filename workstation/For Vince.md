@@ -20,7 +20,7 @@ A teal USB mark at the top means the knob is receiving data. **EXT** means it is
 
 Turn the wheel to move. On Agent sessions it scrolls through chats and continues onto the next page. Swipe sideways to change pages from any screen.
 
-The pages run in this order: Home, Model usage, Agent sessions, PC resources, Weather, Dev ports, Focus timer, Settings.
+The pages run in this order: Home, Model usage, Agent sessions, PC resources, Weather, Dev ports, Focus timer, Music, Settings. A turn of the knob and a tap on the screen buzz. Music shows the song from a phone paired to the knob. Plug headphones or a speaker into the jack. Prev, Play, and Next are on that page. The wheel still moves between pages.
 
 - Home greets you in a different language each day, then shows the forecast and one word. Filipino and English alternate by day. Tap the pixel cat.
 - Model usage shows how much of each limit Orca reports for the providers you are signed into. It is not a separate row for every model name. When a provider sends a named bucket, such as Cursor Models, that name is the row. Tap a row to arm an alarm for the next time that window resets. Tap the same row to cancel. When it resets, the bell at the top lights on every page. Tap the row again to clear it. This knob has no speaker, so the alarm is the bell.

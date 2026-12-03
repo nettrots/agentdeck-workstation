@@ -1,4 +1,5 @@
 #include "display.h"
+#include "haptic.h"
 #include "config.h"
 #include "../boards/board_config.h"
 #include "../util/memory.h"
@@ -1041,6 +1042,10 @@ static void touch_read(lv_indev_t* indev, lv_indev_data_t* data) {
     } else {
         data->state = LV_INDEV_STATE_RELEASED;
     }
+    static bool fingerDown = false;
+    const bool down = data->state == LV_INDEV_STATE_PRESSED;
+    if (down && !fingerDown) Haptic::touch();
+    fingerDown = down;
 }
 
 #if defined(BOARD_T_DISPLAY_PRO)
@@ -1258,6 +1263,7 @@ void displayInit() {
     delay(50);
     Wire.begin(BOARD_PIN_TOUCH_SDA, BOARD_PIN_TOUCH_SCL);
     Serial.println("[Display] Touch CST816S initialized");
+    Haptic::init();
 
 #elif defined(BOARD_IPS35)
     // === AXS15231B QSPI IPS init via Arduino_GFX ===

@@ -22,7 +22,7 @@ Firmware:
 - LVGL 9, ArduinoJson, and the other libraries in `esp32/platformio.ini`
 - A USB data cable to the ESP32-S3 interface, USB VID `303A` PID `1001`
 
-The board has a 360×360 round ST77916 display, CST816S touch, and a detent wheel. Backlight PWM is GPIO47. Battery sense is GPIO1 with a 2:1 divider. There is no speaker or buzzer. Do not add a beep. A reset alarm is the status-row bell.
+The board has a 360×360 round ST77916 display, CST816S touch, and a detent wheel. Backlight PWM is GPIO47. Battery sense is GPIO1 with a 2:1 divider. The DRV2605L on GPIO38 buzzes once per counted detent and once when a finger lands. There is no speaker or buzzer. Do not add a beep. A reset alarm is the status-row bell.
 
 ## Do not
 
@@ -38,12 +38,12 @@ The board has a 360×360 round ST77916 display, CST816S touch, and a detent whee
 
 Knob screens are compiled into the firmware. The Windows dashboard does not draw them.
 
-1. Edit the screen in `esp32/src/ui/screens/work_desk.cpp`. Builders are `createHome`, `createUsage`, `createSessions`, `createResources`, `createWeather`, `createPorts`, and `createTimer`. Settings is `Screens::settingsCreate()` in `esp32/src/ui/screens/settings.cpp`.
+1. Edit the screen in `esp32/src/ui/screens/work_desk.cpp`. Builders are `createHome`, `createUsage`, `createSessions`, `createResources`, `createWeather`, `createPorts`, and `createTimer`. Music is `AudioLink::createScreen()` in `esp32/src/ui/audio_link.cpp`. Settings is `Screens::settingsCreate()` in `esp32/src/ui/screens/settings.cpp`.
 2. Keep the page order identical in all of these:
    - `enum Page` in `esp32/src/ui/screens/work_desk_theme.h`
    - both `views` and `screens` arrays in `navigateDesk` in `esp32/src/main.cpp`
    - the gesture-registration array in `uiTask` in `esp32/src/main.cpp`
-3. Current order: Home, Model usage, Agent sessions, PC resources, Weather, Dev ports, Focus timer, Settings.
+3. Current order: Home, Model usage, Agent sessions, PC resources, Weather, Dev ports, Focus timer, Music, Settings. The wheel changes pages on Music too. Do not map it to volume. `audio_link.cpp` keeps sending encoder mode `0x00` to the second chip.
 4. The wheel calls `navigateDeskWheel`. On Agent sessions it scrolls cards, then continues to the previous or next page. Do not stop at the ends and ask for a second turn.
 5. `chrome()` draws the title and the page dots. Dots follow `enum Page`.
 6. The battery, link, bell, and play marks are one row on `lv_layer_top()`, created by `initBatteryIndicator()`. They are not per-screen widgets.

@@ -10,7 +10,7 @@ inline constexpr uint32_t Teal = 0x78dec7;
 inline constexpr uint32_t Sky = 0x8fd6ff;
 inline constexpr uint32_t Amber = 0xffcb8d;
 inline constexpr uint32_t Rose = 0xffb6be;
-enum Page { Home, Usage, Sessions, Resources, Weather, Ports, Timer, Settings, PageCount };
+enum Page { Home, Usage, Sessions, Resources, Weather, Ports, Timer, Music, Settings, PageCount };
 
 inline void panel(lv_obj_t* obj, uint32_t border = 0x354765) {
     lv_obj_set_style_radius(obj, 18, 0);

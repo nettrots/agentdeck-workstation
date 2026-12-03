@@ -20,7 +20,7 @@ The kit asks for Node.js 22 or newer, PowerShell 7, and Orca. `Install-Workstati
 
 The window shows the knob connection, provider usage, and session controls. Closing it leaves the knob running. **AgentDeck Workstation** on the Start menu opens it again. Signing out of Windows stops the companion until the next sign-in.
 
-Pages on the knob, in order: Home, Model usage, Agent sessions, PC resources, Weather, Dev ports, Focus timer, Settings. Model usage follows the provider windows and named buckets Orca reports. Tap a row to arm a silent reset alarm. This knob has no speaker, so the alarm is the top bell.
+Pages on the knob, in order: Home, Model usage, Agent sessions, PC resources, Weather, Dev ports, Focus timer, Music, Settings. Model usage follows the provider windows and named buckets Orca reports. Tap a row to arm a silent reset alarm. This knob has no speaker, so the alarm is the top bell. A turn and a tap buzz. Music shows the track from a phone paired to the knob, with Prev, Play, and Next. Sound comes from the headphone jack. The wheel still changes pages.
 
 The companion source in [workstation/](workstation/) uses AgentDeck Bridge 2.1.6. The installer accepts a weather location. Wi-Fi pairing details stay on the device and the PC used to pair it. AI assistants working in this repo should follow [AGENTS.md](AGENTS.md).
 
@@ -39,9 +39,9 @@ Firmware builds need PlatformIO Core 6.1.19. The first build downloads the ESP32
 
 ## Changing a screen
 
-The knob screens are firmware, not the Windows dashboard. Edit `esp32/src/ui/screens/work_desk.cpp` for Home, Model usage, Agent sessions, PC resources, Weather, Dev ports, and the focus timer. Edit `esp32/src/ui/screens/settings.cpp` for Settings.
+The knob screens are firmware, not the Windows dashboard. Edit `esp32/src/ui/screens/work_desk.cpp` for Home, Model usage, Agent sessions, PC resources, Weather, Dev ports, and the focus timer. Edit `esp32/src/ui/audio_link.cpp` for Music. Edit `esp32/src/ui/screens/settings.cpp` for Settings.
 
-Page order has to stay the same in `enum Page` in `esp32/src/ui/screens/work_desk_theme.h` and in both screen arrays in `esp32/src/main.cpp`. The order is Home, Model usage, Agent sessions, PC resources, Weather, Dev ports, Focus timer, Settings. The wheel scrolls through Agent sessions and then continues onto the next page.
+Page order has to stay the same in `enum Page` in `esp32/src/ui/screens/work_desk_theme.h` and in both screen arrays in `esp32/src/main.cpp`. The order is Home, Model usage, Agent sessions, PC resources, Weather, Dev ports, Focus timer, Music, Settings. The wheel scrolls through Agent sessions and then continues onto the next page. On every other page, including Music, the wheel changes pages.
 
 Build and flash with the Workstation task stopped, so the serial port is free:
 
