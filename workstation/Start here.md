@@ -13,7 +13,7 @@ AgentDeck Workstation shows live local Orca sessions, including Codex and Cursor
 
 ### USB-C desk setup
 
-Plug the knob directly into the PC with a USB-C data cable. Start AgentDeck in USB mode:
+Plug the knob directly into the PC with a USB-C data cable. The sign-in tasks already run USB mode. Start AgentDeck in USB mode by hand only when those tasks are stopped:
 
 ```powershell
 npx.cmd --yes --package @agentdeck/bridge@2.1.6 agentdeck daemon start --loopback
@@ -44,7 +44,7 @@ To switch AgentDeck modes, stop it with `npx.cmd --yes --package @agentdeck/brid
 
 ### Bluetooth setup
 
-1. Start AgentDeck with the USB section's `--loopback` command. Leave the AgentDeck sign-in tasks running.
+1. Leave the AgentDeck sign-in tasks running. They already use USB mode.
 2. Give the knob USB power. On its **Settings** screen, tap **Enable Bluetooth**. The knob restarts into Bluetooth mode. Open **Settings** again for the six-digit PIN.
 3. In Windows, open **Settings → Bluetooth & devices → Add device → Bluetooth**. Choose **Vince Knob** and enter the PIN shown on the knob. If the PIN has expired, enable Bluetooth again on the knob.
 4. Open the AgentDeck window from the Start menu, click **Connect Bluetooth**, and choose **Vince Knob**. Leave that window open during Bluetooth use. The sessions page shows **BLUETOOTH CONNECTED**.

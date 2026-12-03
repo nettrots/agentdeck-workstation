@@ -14,7 +14,7 @@ This round screen is a desk companion for the coding agents you run in Orca. The
 
 When you sign in, a small AgentDeck window opens. It shows whether the knob is connected, the provider usage, and your sessions. You can close that window. The knob keeps working until you sign out. Open **AgentDeck Workstation** from the Start menu to bring the window back. There is no terminal to leave open.
 
-A teal USB mark at the top means the knob is receiving data. **EXT** means it is on USB power. Wi-Fi and Bluetooth were paired to the PC that prepared this knob, so pair them again on your PC if you want to run it from a charger. Those steps are in `Start here.md`.
+A teal USB mark at the top means the knob is receiving data. **EXT** means it is on USB power. The short card is `Quick start.md`. Wi-Fi and Bluetooth were paired to the PC that prepared this knob, so pair them again on your PC if you want to run it from a charger. Those steps are in `Start here.md`.
 
 ## How to use it
 

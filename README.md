@@ -5,6 +5,7 @@ A Windows companion and firmware for the **Guition JC3636K518C** 360 × 360 rota
 This repository is private. Vince does not need access to it. Hand him the knob and the Windows kit below.
 
 - [Current Windows kit](downloads/AgentDeck-Workstation-Windows.zip)
+- [Quick start](QUICK-START.md)
 - [Gift note for Vince](workstation/For%20Vince.md)
 - [Setup and controls](workstation/Start%20here.md)
 - [Feature record and verification](docs/feature-record.md)
